@@ -1,6 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { ArrowUp, LoaderCircle, Mic, Square, X } from 'lucide-react';
 import { VoiceOrb } from './voice-orb';
 import { MAX_RECORDING_BYTES } from '@/lib/ai/recording';
@@ -27,12 +34,14 @@ const subscribe = () => () => {};
 
 type Props = {
   message: string | null;
-  onText: (text: string) => void;
+  onText: (text: string, keepListening: boolean) => void;
+  resume: boolean;
   onRetry: () => void;
   onSend?: () => void;
 };
 
-export function RecordQuestion({ message, onText, onRetry, onSend }: Props) {
+export function RecordQuestion({ message, onText, onRetry, onSend, resume }: Props) {
+  const [keepListening, setKeepListening] = useState(resume);
   const [stage, setStage] = useState<'idle' | 'opening' | 'recording' | 'ready' | 'sending'>(
     'idle'
   );
@@ -56,6 +65,7 @@ export function RecordQuestion({ message, onText, onRetry, onSend }: Props) {
     release();
     setLevel(0);
     setError('');
+    setKeepListening(false);
     setStage('idle');
   }, [release]);
   useEffect(() => {
@@ -70,6 +80,17 @@ export function RecordQuestion({ message, onText, onRetry, onSend }: Props) {
       release();
     };
   }, [clear, release]);
+
+  // A fresh recorder mounts only after the previous response has finished.
+  // Leave a quiet gap so the end of the answer cannot trigger the next turn.
+  const resumeAfterAnswer = useEffectEvent(() => {
+    if (!document.hidden && !currentRef.current && keepListening && canAutoSend) void start(true);
+  });
+  useEffect(() => {
+    if (!resume) return;
+    const timer = window.setTimeout(resumeAfterAnswer, 550);
+    return () => window.clearTimeout(timer);
+  }, [resume]);
 
   function finish() {
     const recorder = recorderRef.current;
@@ -163,7 +184,10 @@ export function RecordQuestion({ message, onText, onRetry, onSend }: Props) {
         // Only a detected pause may initiate an upload. Stop and timeout
         // always leave the user in control, even in hands-free mode.
         if (sendAfterStop) void transcribe(true);
-        else setStage('ready');
+        else {
+          setKeepListening(false);
+          setStage('ready');
+        }
       };
       recorder.start();
       setRemaining(seconds);
@@ -208,7 +232,7 @@ export function RecordQuestion({ message, onText, onRetry, onSend }: Props) {
         data.text.length <= 2000
       ) {
         clear();
-        onText(data.text.trim());
+        onText(data.text.trim(), autoSend && keepListening);
         return;
       }
       if (result.status === 429) setError('Recording limit reached. Please try again later.');
@@ -220,30 +244,37 @@ export function RecordQuestion({ message, onText, onRetry, onSend }: Props) {
     } finally {
       window.clearTimeout(timeout);
     }
+    setKeepListening(false);
     setStage('ready');
   }
 
   if (mimeType === null) return null;
 
   function handleClick() {
-    if (stage === 'idle') void start();
+    if (stage === 'idle' && resume && keepListening) clear();
+    else if (stage === 'idle') void start();
     else if (stage === 'recording') finish();
     else if (stage === 'ready') void transcribe();
     else clear();
   }
 
+  const resuming = stage === 'idle' && resume && keepListening && canAutoSend;
   const control = {
-    idle: { label: 'Record a question', icon: <Mic /> },
+    idle: resuming
+      ? { label: 'Cancel', icon: <Square fill="currentColor" /> }
+      : { label: 'Record a question', icon: <Mic /> },
     opening: { label: 'Cancel', icon: <LoaderCircle className="animate-spin" /> },
     recording: { label: 'Stop recording', icon: <Square fill="currentColor" /> },
     ready: { label: 'Send recording', icon: <ArrowUp /> },
     sending: { label: 'Cancel', icon: <LoaderCircle className="animate-spin" /> },
   }[stage];
   const hint = {
-    idle: 'Record up to 30 seconds, then send or discard.',
+    idle: resuming
+      ? 'Listening resumes shortly…'
+      : 'Record up to 30 seconds, then send or discard.',
     opening: 'Waiting for microphone access…',
     recording: automatic
-      ? `Pause to send · ${remaining} s left`
+      ? `${keepListening ? 'Hands-free · ' : ''}Pause to send · ${remaining} s left`
       : `Recording · ${remaining} s left`,
     ready: 'Send your recording to OpenAI to transcribe your question and hear the answer.',
     sending: 'Transcribing…',
@@ -277,12 +308,25 @@ export function RecordQuestion({ message, onText, onRetry, onSend }: Props) {
             ? hint
             : 'Use HTTPS and a browser with microphone support to record a question.'}
         </p>
-        {stage === 'idle' ? (
+        {stage === 'idle' && !resuming ? (
           <>
             {canAutoSend && (
-              <p id="automatic-recording" className="text-text-secondary">
-                Hands-free records one question and sends it to OpenAI when you pause.
-              </p>
+              <>
+                <p id="automatic-recording" className="text-text-secondary">
+                  {keepListening
+                    ? 'Hands-free sends each clip to OpenAI when you pause and reopens the mic after each reply. Close to end.'
+                    : 'Hands-free records one question and sends it to OpenAI when you pause.'}
+                </p>
+                <label className="flex min-h-11 cursor-pointer items-center gap-2 text-cyan-100">
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-cyan-300"
+                    checked={keepListening}
+                    onChange={(e) => setKeepListening(e.target.checked)}
+                  />
+                  Keep listening after replies
+                </label>
+              </>
             )}
             <div className="flex flex-wrap items-center justify-center gap-4">
               {canAutoSend && (

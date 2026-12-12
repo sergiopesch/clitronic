@@ -56,7 +56,9 @@ and startup. GitHub CI checks pushes and pull requests targeting `main` and `mas
    permission-enabled device start live voice from the example, ask a follow-up, enable captions,
    interrupt and replay a reply, then end the session. Check that the microphone closes.
 2. With WebRTC unavailable, check manual recording, discard, send and the single-question
-   Hands-free option. Test rate limits and Wikimedia fallback in preview. Check that secrets
+   Hands-free option. Enable **Keep listening after replies** and try “show me the LED build,”
+   “next step” and “end session.” Verify that recording stops during replies and stays off
+   after ending the session. Test rate limits and Wikimedia fallback in preview. Check that secrets
    are absent from client bundles and logs.
 3. After promotion, monitor both the GitHub CI workflow and Vercel through completion.
    Verify the canonical URL with an LED calculation, a model-backed spoken answer and an

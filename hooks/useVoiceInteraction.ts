@@ -275,7 +275,7 @@ export function useVoiceInteraction({
       try {
         const structured = await onFinalTranscript({ raw, cleaned });
         if (!structured) finishTurn(itemId);
-        else await playSpeechForTurn(itemId, structured);
+        else return await playSpeechForTurn(itemId, structured);
       } catch {
         if (!isActiveVoiceTurn(turnTrackerRef.current, itemId)) return;
         finishTurn(itemId);
@@ -373,7 +373,7 @@ export function useVoiceInteraction({
       if (!text.trim() || text.length > 2000) return;
       const itemId = `recording-${++localTurnRef.current}`;
       if (!beginTurn(itemId) || !completeVoiceTurn(turnTrackerRef.current, itemId)) return;
-      void finalizeTurn(itemId, text);
+      return finalizeTurn(itemId, text);
     },
     [beginTurn, finalizeTurn]
   );

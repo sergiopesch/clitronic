@@ -26,6 +26,7 @@ type Props = {
   onInterrupt: () => void;
   onReplay?: () => void;
   recorded: boolean;
+  continuing: boolean;
 };
 
 export function VoiceDock({
@@ -37,6 +38,7 @@ export function VoiceDock({
   onInterrupt,
   onReplay,
   recorded,
+  continuing,
 }: Props) {
   const { voiceState: state, sessionReady, isMuted, inputLevel, outputLevel, setIsMuted } = voice;
   const interrupt = getVoicePrimaryStopAction(state) === 'interrupt-output';
@@ -81,6 +83,11 @@ export function VoiceDock({
           <Mic />
         )}
       </VoiceOrb>
+      {continuing && (
+        <span className="text-sm text-cyan-200">
+          Hands-free · listening resumes after the answer
+        </span>
+      )}
       <div className="voice-actions">
         {canMute && interrupt && (
           <button
@@ -114,7 +121,7 @@ export function VoiceDock({
           </button>
         )}
         <button type="button" className="voice-action end" onClick={onEnd}>
-          {sessionReady ? <PhoneOff /> : <X />} {sessionReady ? 'End' : 'Close'}
+          {sessionReady ? <PhoneOff /> : <X />} {sessionReady || continuing ? 'End' : 'Close'}
         </button>
       </div>
     </>

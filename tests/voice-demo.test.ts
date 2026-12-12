@@ -6,7 +6,7 @@ import { ConversationShell } from '@/components/console/conversation-shell';
 import { CalculationCard } from '@/components/ui/calculation-card';
 import { cueAt, waveform, exampleDescription, exampleDuration, amplitude } from '@/lib/ui/example';
 import { voiceCommand } from '@/lib/ai/voice-commands';
-import { resistorBands, redLedCurrent, redLedCircuit } from '@/lib/ui/led-circuit';
+import { resistorBands, ledCurrent, redLedCircuit } from '@/lib/ui/led-circuit';
 import { LedExample } from '@/components/voice/led-example';
 import { maybeBuildLedResistorFallback } from '@/lib/ai/led';
 
@@ -46,7 +46,7 @@ test('seeking changes both the illustrated part and the context for follow-ups',
   assert.match(markup, /3 mA/);
   assert.doesNotMatch(markup, /330 Ω/);
   assert.equal(cueAt(0), 0);
-  assert.ok(exampleDuration > 27 && exampleDuration < 29);
+  assert.ok(exampleDuration > 62 && exampleDuration < 64);
   assert.equal(amplitude(exampleDuration + 1), 0);
   assert.ok(waveform.every((value) => value >= 0 && value <= 15));
   assert.ok(new Set(waveform).size > 5);
@@ -58,7 +58,7 @@ test('only a matching red LED answer gets the illustrated circuit, with rating a
   const data = answer.ui.data;
   const circuit = redLedCircuit(data);
   assert.deepEqual(circuit, { supply: 5, ohms: 330 });
-  assert.equal(redLedCurrent(circuit), 9.1);
+  assert.equal(ledCurrent(circuit), 9.1);
   const markup = renderToStaticMarkup(createElement(CalculationCard, { data }));
   assert.match(markup, /9\.1 mA/);
   assert.match(markup, /continuous current rating/);
@@ -84,8 +84,8 @@ test('control phrases match whole spoken instructions, leaving electronics quest
 });
 
 test('the illustrated current stays meaningful below one milliamp', () => {
-  assert.equal(redLedCurrent({ supply: 2.01, ohms: 330 }), 0.03);
-  assert.equal(redLedCurrent({ supply: 5, ohms: 1000 }), 3);
+  assert.equal(ledCurrent({ supply: 2.01, ohms: 330 }), 0.03);
+  assert.equal(ledCurrent({ supply: 5, ohms: 1000 }), 3);
   assert.equal(resistorBands(335), null);
 });
 

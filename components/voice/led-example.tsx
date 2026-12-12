@@ -1,11 +1,18 @@
 'use client';
 
 import { memo } from 'react';
-import { Mic, Pause, Play, RotateCcw, X } from 'lucide-react';
+import { SkipBack, SkipForward, Mic, Pause, Play, RotateCcw, X } from 'lucide-react';
+import { BuildDiagram } from '@/components/ui/led-board';
 import { LedCircuit } from '@/components/ui/led-circuit';
 import { VoiceOrb } from '@/components/voice/voice-orb';
 import type { useVoiceExample } from '@/hooks/useVoiceExample';
-import { cues, waveform } from '@/lib/ui/example';
+import { cues, buildAt, waveform } from '@/lib/ui/example';
+
+export function HighlightValues({ text }: { text: string }) {
+  return text
+    .split(/([ACE]\d{1,2}|\d+(?:\.\d+)? (?:k?Ω|V|mA))/)
+    .map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : part));
+}
 
 export const LedExample = memo(function LedExample({
   cue,
@@ -14,16 +21,20 @@ export const LedExample = memo(function LedExample({
   cue: number;
   paused?: boolean;
 }) {
-  const { text, ohms } = cues[cue];
-  const parts = text.split(/(\d+(?:\.\d+)? (?:k?Ω|V|mA))/);
+  const { text } = cues[cue];
+  const build = buildAt(cue);
   return (
     <>
       <p className="lesson-caption" aria-live="polite" aria-atomic="true">
         <span key={cue}>
-          {parts.map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : part))}
+          <HighlightValues text={text} />
         </span>
       </p>
-      <LedCircuit supply={5} ohms={ohms} paused={paused} />
+      {build ? (
+        <BuildDiagram build={build} paused={paused} />
+      ) : (
+        <LedCircuit supply={5} ohms={null} paused={paused} />
+      )}
     </>
   );
 });
@@ -40,18 +51,27 @@ const bars = waveform.map((value, i) => (
 ));
 
 function seconds(value: number) {
-  return '0:' + String(Math.floor(value)).padStart(2, '0');
+  return Math.floor(value / 60) + ':' + String(Math.floor(value % 60)).padStart(2, '0');
 }
 
 type Player = ReturnType<typeof useVoiceExample>;
 
 function Timeline({ player }: { player: Player }) {
-  const { time, duration, seek } = player;
+  const { time, duration, seek, cue } = player;
   const total = seconds(Math.round(duration));
   const elapsed = time >= duration ? total : seconds(time);
   const progress = (time / duration) * 100 + '%';
   return (
-    <label className="lesson-timeline">
+    <div className="lesson-timeline">
+      <button
+        type="button"
+        className="step-jump"
+        aria-label="Previous step"
+        disabled={cue === 0}
+        onClick={() => seek(cues[cue - 1].at)}
+      >
+        <SkipBack />
+      </button>
       <span>{elapsed}</span>
       <span className="waveform">
         <svg viewBox="0 0 834 28" preserveAspectRatio="none" aria-hidden="true">
@@ -75,7 +95,16 @@ function Timeline({ player }: { player: Player }) {
         />
       </span>
       <span>{total}</span>
-    </label>
+      <button
+        type="button"
+        className="step-jump"
+        aria-label="Next step"
+        disabled={cue === cues.length - 1}
+        onClick={() => seek(cues[cue + 1].at)}
+      >
+        <SkipForward />
+      </button>
+    </div>
   );
 }
 
@@ -87,7 +116,13 @@ export function ExamplePlayer({ player, onTalk }: { player: Player; onTalk: () =
     <>
       <VoiceOrb
         label={label}
-        status={phase === 'ended' ? 'Replay example' : 'Example · AI voices'}
+        status={
+          phase === 'ended'
+            ? 'Replay example'
+            : cues[cue].step != null
+              ? 'Breadboard · AI voices'
+              : 'Example · AI voices'
+        }
         active={playing}
         level={level}
         onClick={toggle}

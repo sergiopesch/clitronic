@@ -2,6 +2,7 @@
 @import '@fontsource-variable/geist';
 @import './voice.css';
 @import './circuit.css';
+@import './breadboard.css';
 
 :root {
   /* Surface palette (dark-only) */

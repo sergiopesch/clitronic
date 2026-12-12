@@ -8,14 +8,17 @@ const commands = {
   captionsOff: /^(?:hide captions|(?:turn )?captions off|turn off captions)$/,
 };
 
-export function voiceCommand(transcript: string) {
-  const phrase = transcript
+export function commandPhrase(transcript: string) {
+  return transcript
     .toLowerCase()
     .replace(/[.!?,]/g, '')
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/^(?:hey )?clitronic /, '')
     .replace(/^please | please$/g, '');
+}
+export function voiceCommand(transcript: string) {
+  const phrase = commandPhrase(transcript);
   for (const key of Object.keys(commands) as (keyof typeof commands)[]) {
     if (commands[key].test(phrase)) return key;
   }

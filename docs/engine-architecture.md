@@ -40,10 +40,19 @@ flowchart LR
   `/api/transcribe` checks origin, rate limits, size (4 MiB), media type and file signatures
   before sending WebM, MP4 or WAV to OpenAI. Its response contains the transcript only.
 
+When the user checks **Keep listening after replies** and starts Hands-free, the shell
+waits for successful speech playback before mounting a fresh recorder. After 550 ms it
+checks that the page is visible and capture is still enabled. End, interruption and
+failed playback cancel automatic capture. The preference stays in memory for this session.
+
 ## Turn ownership and validation
 
 Whole control phrases are handled by `lib/ai/voice-commands.ts` after transcription.
-Only questions continue through the chat request flow.
+`lib/ui/led-build.ts` handles the fixed 5 V LED demonstration. A spoken request to start
+the build, a matching example cue or a matching red LED calculation (330 Ω or 1 kΩ)
+activates it. Only complete commands change the step, color or resistance. Each edit
+produces a structured response with a spoken summary and circuit details for follow-ups.
+These edits skip chat and still use speech synthesis. Other questions use the chat flow.
 
 1. `useConversationState` submits the cleaned question with recent messages and `inputMode: "voice"`.
    Optional `transcriptMeta` is untrusted diagnostic data. The browser's 45-second deadline covers

@@ -4,11 +4,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Mic, X } from 'lucide-react';
 import { Logo } from '@/components/ui/logo';
 import { UIRenderer } from '@/components/ui/ui-renderer';
-import { ExamplePlayer } from '@/components/voice/led-example';
+import { ExamplePlayer, HighlightValues } from '@/components/voice/led-example';
 import { useVoiceExample } from '@/hooks/useVoiceExample';
 import { getCanonicalSpeechText } from '@/lib/ai/voice-presentation';
 import { voiceCommand } from '@/lib/ai/voice-commands';
-import { exampleDescription } from '@/lib/ui/example';
+import { BuildDiagram } from '@/components/ui/led-board';
+import { buildCaption, buildResponse, buildHint } from '@/lib/ui/led-build';
 import { RecordQuestion } from '@/components/voice/record-question';
 import { VoiceDock } from '@/components/voice/voice-dock';
 import { VoiceOrb } from '@/components/voice/voice-orb';
@@ -17,12 +18,16 @@ import { useConversationState } from '@/hooks/useConversationState';
 import { useVoiceInteraction } from '@/hooks/useVoiceInteraction';
 
 export function ConversationShell() {
-  const [session, setSession] = useState<'home' | 'live' | 'recorder' | 'recorded'>('home');
+  const [session, setSession] = useState<
+    'home' | 'live' | 'recorder' | 'recorded' | 'hands-free' | 'resume'
+  >('home');
+  const continuous = session === 'hands-free';
   const [captions, setCaptions] = useState(false);
   const example = useVoiceExample();
   const {
     submit,
     startFromExample,
+    build,
     displayedResponse,
     responseKey,
     error,
@@ -38,7 +43,7 @@ export function ConversationShell() {
     ({ raw, cleaned }: { raw: string; cleaned: string }) => {
       switch (voiceCommand(cleaned)) {
         case 'repeat':
-          return displayedResponse;
+          return displayedResponse ?? (build ? buildResponse(build) : null);
         case 'stop':
           return null;
         case 'captionsOn':
@@ -54,15 +59,19 @@ export function ConversationShell() {
       }
       return submit({ text: cleaned, inputMode: 'voice', transcriptMeta: { raw, cleaned } });
     },
-    [displayedResponse, reset, submit]
+    [build, displayedResponse, reset, submit]
   );
 
   const voice = useVoiceInteraction({ onFinalTranscript, onInterrupt: cancelActiveRequest });
   const { cancelCapture, startCapture, voiceState, sessionReady } = voice;
   const limited = displayedResponse?.intent === 'rate_limit';
-  const showRecorder = session === 'recorder' || voiceState === 'error';
+  const resumeRecording = session === 'resume';
+  const visibleBuild =
+    !displayedResponse || displayedResponse.intent === 'led_build_step' ? build : null;
+  const showRecorder = resumeRecording || session === 'recorder' || voiceState === 'error';
   const showExample = example.phase !== 'off';
   const compact =
+    !!visibleBuild ||
     showExample ||
     showRecorder ||
     !!displayedResponse ||
@@ -83,8 +92,20 @@ export function ConversationShell() {
     setSession('home');
   }, [cancelCapture, reset]);
 
+  async function answerRecording(text: string, keepListening: boolean) {
+    if (!guardDailyLimit()) return;
+    setSession(keepListening ? 'hands-free' : 'recorded');
+    const played = await voice.submitRecording(text);
+    // Stop, page hide or End may have changed sessions during playback.
+    if (!keepListening) return;
+    setSession((current) => {
+      if (current !== 'hands-free') return current;
+      return played ? 'resume' : 'recorded';
+    });
+  }
+
   function start() {
-    if (showExample) startFromExample(exampleDescription(example.cue));
+    if (showExample) startFromExample(example.cue);
     example.close();
     setSession('live');
     if (!guardDailyLimit()) return;
@@ -119,6 +140,15 @@ export function ConversationShell() {
     };
   }, [end, close]);
 
+  const circuit = visibleBuild ? (
+    <section className="spoken-build" aria-label="LED example">
+      <p aria-live="polite">
+        <HighlightValues text={buildCaption(visibleBuild)} />
+      </p>
+      <BuildDiagram build={visibleBuild} />
+      <small>Try “{buildHint(visibleBuild)}”</small>
+    </section>
+  ) : null;
   return (
     <main
       className={
@@ -150,48 +180,69 @@ export function ConversationShell() {
               </button>
             </div>
           </>
-        ) : limited || showRecorder ? (
+        ) : limited && displayedResponse ? (
           <div className="voice-answer">
-            {limited && displayedResponse ? (
-              <UIRenderer response={displayedResponse} />
-            ) : (
-              <RecordQuestion
-                message={voice.error}
-                onRetry={start}
-                onSend={voice.prepareRecordingPlayback}
-                onText={(text) => {
-                  if (!guardDailyLimit()) return;
-                  setSession('recorded');
-                  voice.submitRecording(text);
-                }}
-              />
-            )}
+            <UIRenderer response={displayedResponse} />
             <button type="button" onClick={end} className="voice-action end">
               <X /> Close
             </button>
           </div>
         ) : (
           <>
-            <VoiceDock
-              voice={voice}
-              captions={captions}
-              onCaptions={() => setCaptions((prev) => !prev)}
-              onStart={() => {
-                if (session === 'recorded' && !sessionReady) {
-                  if (guardDailyLimit()) setSession('recorder');
-                } else start();
-              }}
-              onEnd={end}
-              onReplay={
-                displayedResponse ? () => void voice.replayAnswer(displayedResponse) : undefined
-              }
-              onInterrupt={() => {
-                cancelActiveRequest();
-                voice.stopSpeaking();
-              }}
-              recorded={session === 'recorded'}
-            />
-            {(showCaptions || displayedResponse || error || voice.error || voice.speechWarning) && (
+            {showRecorder ? (
+              <div className="voice-answer">
+                <RecordQuestion
+                  resume={resumeRecording}
+                  message={voice.error}
+                  onRetry={start}
+                  onSend={voice.prepareRecordingPlayback}
+                  onText={answerRecording}
+                />
+                <button type="button" onClick={end} className="voice-action end">
+                  <X /> Close
+                </button>
+              </div>
+            ) : (
+              <VoiceDock
+                voice={voice}
+                captions={captions}
+                onCaptions={() => setCaptions((prev) => !prev)}
+                onStart={() => {
+                  if (session === 'recorded' && !sessionReady) {
+                    if (guardDailyLimit()) setSession('recorder');
+                  } else start();
+                }}
+                onEnd={end}
+                onReplay={
+                  displayedResponse ? () => void voice.replayAnswer(displayedResponse) : undefined
+                }
+                onInterrupt={() => {
+                  if (continuous) setSession('recorded');
+                  cancelActiveRequest();
+                  voice.stopSpeaking();
+                }}
+                continuing={continuous && !voice.speechWarning && !error}
+                recorded={session === 'recorded' || continuous}
+              />
+            )}
+            {!build &&
+              !displayedResponse &&
+              !showRecorder &&
+              sessionReady &&
+              voiceState === 'listening' &&
+              !error &&
+              !voice.error &&
+              !userText && (
+                <p className="mt-4 text-center text-sm text-cyan-100">
+                  Try “show me the LED build”
+                </p>
+              )}
+            {(circuit ||
+              showCaptions ||
+              displayedResponse ||
+              error ||
+              (!showRecorder && voice.error) ||
+              voice.speechWarning) && (
               <div className="voice-answer">
                 {showCaptions && (
                   <VoiceTranscriptStrip
@@ -200,7 +251,7 @@ export function ConversationShell() {
                     userStreaming={voiceState === 'capturing'}
                   />
                 )}
-                {(error || voice.error) && (
+                {!showRecorder && (error || voice.error) && (
                   <p role="alert" className="text-error text-center text-sm">
                     {error || voice.error}
                   </p>
@@ -210,11 +261,12 @@ export function ConversationShell() {
                     {voice.speechWarning}
                   </p>
                 )}
-                {displayedResponse && (
-                  <div className="w-full">
-                    <UIRenderer key={responseKey} response={displayedResponse} />
-                  </div>
-                )}
+                {circuit ??
+                  (displayedResponse && (
+                    <div className="w-full">
+                      <UIRenderer key={responseKey} response={displayedResponse} />
+                    </div>
+                  ))}
               </div>
             )}
           </>

@@ -1,10 +1,10 @@
 import type { CalculationCardData } from '@/lib/ai/response-schema';
 
-export type RedLedCircuit = { supply: number; ohms: number };
+export type SeriesLed = { supply: number; ohms: number };
 
 // Only render an illustration for an unambiguous calculation from the
 // indicator shortcut. Other LEDs, forward drops and formulas keep their card.
-export function redLedCircuit(data: CalculationCardData): RedLedCircuit | null {
+export function redLedCircuit(data: CalculationCardData): SeriesLed | null {
   if (
     data.title !== 'LED resistor' ||
     data.formula !== 'R = (Vsupply - Vf) / I' ||
@@ -48,7 +48,9 @@ export function resistorBands(ohms: number) {
   return [bands[Math.floor(digits / 10)], bands[digits % 10], bands[exponent], '#efbd4c'];
 }
 
-export function redLedCurrent({ supply, ohms }: RedLedCircuit) {
-  const mA = ((supply - 2) * 1000) / ohms;
+export const forwardDrop = { red: 2, green: 2.2, blue: 3.2 };
+export type LedColor = keyof typeof forwardDrop;
+export function ledCurrent({ supply, ohms }: SeriesLed, color: LedColor = 'red') {
+  const mA = ((supply - forwardDrop[color]) * 1000) / ohms;
   return mA < 1 ? Number(mA.toPrecision(2)) : Math.round(mA * 10) / 10;
 }

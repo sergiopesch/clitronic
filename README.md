@@ -6,16 +6,28 @@ such as a resistor calculation, a pinout or a wiring diagram.
 
 ## Try the demo
 
-Choose **Play example** for a 28-second conversation between two AI voices. The example
+Choose **Play example** for a 63-second conversation between two AI voices. The example
 runs without a microphone or an API key. Watch what happens to a red LED on a 5 V supply
 when the series resistor changes from 330 Ω to 1 kΩ. The estimated current falls from
 9.1 mA to 3 mA, assuming a 2 V LED drop. The glow illustrates the difference in current.
 It is not a brightness measurement. Check the actual LED’s forward voltage and continuous
 current rating before building.
 
-Tap the orb to pause, resume or replay. Drag the waveform to compare the two resistors.
+The second half shows how to place the parts on a breadboard. Tap the orb to pause,
+resume or replay. Use the arrows to revisit a step or drag the waveform to compare resistors.
 Choose **Tap to talk** during the example to ask about the circuit on screen. Try
 “Why did it get dimmer?” after the resistor changes.
+
+You can also drive the build by voice. Choose **Tap to talk** and try this sequence.
+
+1. Say “Show me the LED build” to start with the power off.
+2. Say “Next step” to add a part. Try “Go back” or “Step six” to jump to the lit LED.
+3. Say “Make it blue” to see 1.8 mA with 1 kΩ. Say “Make it brighter” to try 330 Ω at 5.5 mA.
+4. Say “Show the circuit” to check the values, then “End session” to release the mic.
+
+These controls use a fixed 5 V demonstration with assumed LED drops of 2 V for red,
+2.2 V for green and 3.2 V for blue. The browser handles the commands after transcription.
+Open-ended questions still go through the usual chat flow.
 
 To ask your own question, choose **Tap to talk** on the home screen, allow microphone
 access and pause when you finish speaking. Try these questions in sequence.
@@ -32,7 +44,7 @@ hiding the page releases the microphone and clears the conversation.
 
 ### When live voice is unavailable
 
-Supported browsers offer two ways to record one question.
+Supported browsers offer two ways to record a question.
 
 - **Record a question** keeps the clip in the browser until you select **Send recording**.
   Stop the recording or let it finish after 30 seconds. **Discard** clears the unsent clip.
@@ -40,7 +52,12 @@ Supported browsers offer two ways to record one question.
   a pause. Background noise can trigger it. Stopping manually or reaching the time limit
   leaves the clip for you to send or discard.
 
-Both send the clip to `/api/transcribe` for OpenAI transcription. The resulting question
+For a conversation, check **Keep listening after replies** before choosing **Hands-free**.
+This is off by default. The mic closes while Clitronic answers and reopens after a successful
+spoken reply. Each pause sends a separate recording. Choose **Close** or **End** to finish.
+Hiding the page also ends the session.
+
+Both modes send each submitted clip to `/api/transcribe` for OpenAI transcription. The resulting question
 uses the same answer flow. Choose **Retry live voice** to reconnect.
 
 ## Run locally

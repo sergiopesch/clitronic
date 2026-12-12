@@ -1,5 +1,8 @@
 'use client';
 
+import { buildResponse, changeBuild, type Build } from '@/lib/ui/led-build';
+import { buildAt, exampleDescription } from '@/lib/ui/example';
+import { redLedCircuit } from '@/lib/ui/led-circuit';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DAILY_LIMIT_RESPONSE, MAX_CONTENT_LENGTH } from '@/app/api/chat/constants';
 import type { ChatMessage, TranscriptMeta } from '@/app/api/chat/types';
@@ -33,6 +36,7 @@ function readUsage(previous: Usage | null) {
 }
 
 export function useConversationState() {
+  const [build, setBuild] = useState<Build | null>(null);
   const [displayedResponse, setDisplayedResponse] = useState<StructuredResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [responseKey, setResponseKey] = useState(0);
@@ -80,6 +84,15 @@ export function useConversationState() {
         return null;
       }
 
+      const next = changeBuild(build, question);
+      if (next) {
+        const response = buildResponse(next);
+        contextRef.current = appendTurn(contextRef.current, question, response);
+        setBuild(next);
+        showResponse(response);
+        return response;
+      }
+      setBuild(null);
       const controller = new AbortController();
       activeRef.current = controller;
       clearDisplayedResponse();
@@ -106,6 +119,15 @@ export function useConversationState() {
             // The server enforces its own limits independently.
           }
         }
+        if (
+          structured.intent === 'led_resistor_calculation' &&
+          structured.ui?.component === 'calculationCard'
+        ) {
+          const led = redLedCircuit(structured.ui.data);
+          if (led?.supply === 5 && (led.ohms === 330 || led.ohms === 1000)) {
+            setBuild({ color: 'red', ohms: led.ohms, step: null });
+          }
+        }
         showResponse(structured);
         return structured;
       } catch (err) {
@@ -117,7 +139,7 @@ export function useConversationState() {
         if (activeRef.current === controller) activeRef.current = null;
       }
     },
-    [clearDisplayedResponse, guardDailyLimit, showResponse]
+    [build, clearDisplayedResponse, guardDailyLimit, showResponse]
   );
 
   const cancelActiveRequest = useCallback(() => {
@@ -126,21 +148,24 @@ export function useConversationState() {
     setError(null);
   }, []);
 
-  const startFromExample = useCallback((description: string) => {
+  const startFromExample = useCallback((cue: number) => {
+    setBuild(buildAt(cue));
     contextRef.current = [
       { role: 'user', content: 'Which circuit is in this example?' },
-      { role: 'assistant', content: description },
+      { role: 'assistant', content: exampleDescription(cue) },
     ];
   }, []);
 
   const reset = useCallback(() => {
     cancelActiveRequest();
     contextRef.current = [];
+    setBuild(null);
     setDisplayedResponse(null);
   }, [cancelActiveRequest]);
 
   return {
     error,
+    build,
     responseKey,
     displayedResponse,
     guardDailyLimit,
