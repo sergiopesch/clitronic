@@ -3,24 +3,23 @@ import type { ReactNode } from 'react';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Clitronic - Electronics Companion',
+  title: 'Clitronic · Voice for electronics',
   description:
-    'An AI-native electronics companion that turns questions into structured visual cards for circuits, components, and maker hardware.',
+    'Talk to Clitronic about building electronics. Hear an AI-generated answer and see the circuit, pinout or calculation as you listen.',
   keywords: ['electronics', 'hardware', 'openai', 'next.js', 'ai ui', 'circuits', 'components'],
   authors: [{ name: 'Sergio Peschiera' }],
   creator: 'Sergio Peschiera',
   openGraph: {
-    title: 'Clitronic - Electronics Companion',
-    description:
-      'Structured visual answers for electronics questions, from specs to wiring guides.',
+    title: 'Clitronic · Voice for electronics',
+    description: 'Ask about circuits out loud. Get spoken answers, pinouts and wiring guides.',
     type: 'website',
     locale: 'en_US',
     siteName: 'Clitronic',
   },
   twitter: {
     card: 'summary',
-    title: 'Clitronic - Electronics Companion',
-    description: 'Ask electronics questions and get animated, structured visual responses.',
+    title: 'Clitronic · Voice for electronics',
+    description: 'Explore circuits and components through voice and visual answers.',
   },
   appleWebApp: {
     capable: true,

@@ -8,7 +8,7 @@ import type { TroubleshootingCardData } from '@/lib/ai/response-schema';
 const COLLAPSED_CHECK_LIMIT = 5;
 
 export function TroubleshootingCard({ data }: { data: TroubleshootingCardData }) {
-  const [checked, setChecked] = useState<Set<number>>(new Set());
+  const [checked, setChecked] = useState<Set<number>>(() => new Set());
   const [expanded, setExpanded] = useState(false);
 
   const toggle = (index: number) => {

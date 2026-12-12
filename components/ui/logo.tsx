@@ -97,74 +97,49 @@ const LETTERS: Record<string, { width: number; blocks: Block[] }> = {
   },
 };
 
-const WORD = ['C', 'L', 'I', 'T', 'R', 'O', 'N', 'I', 'C'];
-const CELL = 6; // px per grid cell
-const GAP = 1.5; // gap between cells
-const LETTER_GAP = 3; // extra gap between letters
+const WORD = 'CLITRONIC';
+const PITCH = 8;
 
-interface LogoProps {
-  scale?: number;
-  className?: string;
+function drawLetters() {
+  const pixels = [];
+  let x = 0;
+  for (const key of WORD) {
+    const letter = LETTERS[key];
+    for (const [col, row, width] of letter.blocks) {
+      for (let i = 0; i < width; i++) {
+        pixels.push({ x: x + (col + i) * PITCH, y: row * PITCH });
+      }
+    }
+    x += (letter.width + 1) * PITCH;
+  }
+  return { pixels, width: x - PITCH - 0.65 };
 }
 
-export function Logo({ scale = 1, className }: LogoProps) {
-  const gradientId = `clitronic-grad-${useId().replace(/:/g, '')}`;
-  // Calculate total width
-  let totalCols = 0;
-  for (let i = 0; i < WORD.length; i++) {
-    const letter = LETTERS[WORD[i]];
-    totalCols += letter.width;
-    if (i < WORD.length - 1) totalCols += LETTER_GAP / CELL;
-  }
+const { pixels, width } = drawLetters();
 
-  const svgW = totalCols * (CELL + GAP) * scale;
-  const svgH = 5 * (CELL + GAP) * scale;
-  // Build blocks with absolute x positions
-  const allBlocks: { x: number; y: number; w: number }[] = [];
-  let offsetX = 0;
-
-  for (let i = 0; i < WORD.length; i++) {
-    const letter = LETTERS[WORD[i]];
-    for (const [col, row, width] of letter.blocks) {
-      allBlocks.push({
-        x: (offsetX + col) * (CELL + GAP),
-        y: row * (CELL + GAP),
-        w: width * (CELL + GAP) - GAP,
-      });
-    }
-    offsetX += letter.width;
-    if (i < WORD.length - 1) offsetX += LETTER_GAP / CELL;
-  }
-
+export function Logo({ className }: { className?: string }) {
+  const gradientId = `clitronic-${useId().replace(/:/g, '')}`;
   return (
     <svg
-      viewBox={`0 0 ${svgW / scale} ${svgH / scale}`}
-      width={svgW}
-      height={svgH}
+      viewBox={`0 0 ${width} 39.35`}
+      width={width}
+      height="39.35"
       className={className}
-      preserveAspectRatio="xMidYMid meet"
-      style={{ maxWidth: '100%' }}
       role="img"
       aria-label="Clitronic"
     >
       <defs>
-        <linearGradient id={gradientId} x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stopColor="#1e7ae6" />
-          <stop offset="40%" stopColor="#22b8e8" />
+        <linearGradient id={gradientId} gradientUnits="userSpaceOnUse" x1="0" x2={width}>
+          <stop stopColor="#1474f8" />
+          <stop offset="48%" stopColor="#15b8ef" />
           <stop offset="100%" stopColor="#22e8ee" />
         </linearGradient>
       </defs>
-      {allBlocks.map((block, i) => (
-        <rect
-          key={i}
-          x={block.x}
-          y={block.y}
-          width={block.w}
-          height={CELL - GAP}
-          rx={1}
-          fill={`url(#${gradientId})`}
-        />
-      ))}
+      <g fill={`url(#${gradientId})`}>
+        {pixels.map(({ x, y }) => (
+          <rect key={`${x}-${y}`} x={x} y={y} width="7.35" height="7.35" rx="1.15" />
+        ))}
+      </g>
     </svg>
   );
 }

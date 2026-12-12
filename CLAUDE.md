@@ -2,19 +2,19 @@
 
 ## What This Is
 
-A dynamic UI engine for electronics enthusiasts. NOT a traditional chat app.
+A voice-first electronics demo. The home screen offers Tap to talk and Play example.
 
 ```text
-User input → LLM → Structured JSON → UI Renderer → Animated Components
+Voice → Transcription → Structured answer → Visual card + speech
 ```
 
 ## Stack
 
 - **Frontend**: Next.js 16 (App Router) + React 19 + Tailwind CSS 4
 - **Backend**: Next.js API routes
-- **LLM**: OpenAI (`gpt-4o-mini` for speed)
+- **LLM**: OpenAI (see `lib/ai/openai-config.ts`)
 - **Image Search**: Brave Search API (primary) + Wikimedia Commons (fallback)
-- **No database. No authentication. No persistence.**
+- **No database or sign-in. Session-only context. Local usage counter.**
 
 ## MVP Constraints
 
@@ -138,27 +138,25 @@ The LLM uses signal words and question shape — not hardcoded examples:
 User asks to see a component → LLM returns imageBlock with imageMode: "photo"
 → Client fetches /api/image-search?q={searchQuery}
 → Brave Search (if BRAVE_API_KEY set) → Wikimedia Commons (fallback)
-→ Image fades in with shimmer loading state
+→ Matching credited reference when remote photos fail
 ```
 
 **Env vars**: `.env.example` is the canonical list. API keys remain server-only.
 
 ## API Tuning
 
-- Model: `gpt-4o-mini`
-- Temperature: 0.2
-- Max tokens: 1200
+- Use `lib/ai/openai-config.ts` for current model and token settings.
 - Context window: last 10 messages, 2000 chars each
 - Response format: JSON Schema (`strict: false`) plus strict runtime Zod validation
 
 ## UI Philosophy
 
-Apple UI + Tesla UI + AI-native system.
+Keep the pixel wordmark, blue-to-cyan palette and voice orb.
 
 - Single-response focused (only latest interaction visible, centered)
 - Components appear with CSS keyframe animations (card-enter with blur+scale)
 - Thinking state: glowing orb animation
-- Text responses: typewriter effect with blinking cursor
+- Keep questions voice-only. Support optional captions and replay.
 - Dark-only design
 - Prefer visual clarity over verbosity
 
@@ -199,11 +197,16 @@ app/
 ├── api/chat/security.ts        # Input sanitization + injection detection
 ├── api/chat/rate-limit.ts      # In-memory per-IP rate limiting
 ├── api/image-search/route.ts   # Multi-provider image search (Brave + Wikimedia)
+├── api/realtime/session/route.ts  # Short-lived client secret
+├── api/transcribe/route.ts     # Single recorded question
+├── api/speech/route.ts         # Streamed speech
+├── voice.css, circuit.css      # Voice controls and LED illustration
 ├── globals.css                 # Design tokens + keyframe animations
 ├── layout.tsx                  # Root layout
-└── page.tsx                    # Entry → LocalConsole
+└── page.tsx                    # Entry → ConversationShell
 components/
-├── console/local-console.tsx   # Single-response focused UI
+├── console/conversation-shell.tsx # Microphone, example and one visual response
+├── voice/                      # Orb, controls, example and recorder
 ├── ui/                         # Structured UI card components
 │   ├── ui-renderer.tsx         # Routes JSON → component
 │   ├── animations.tsx          # AnimateIn wrapper

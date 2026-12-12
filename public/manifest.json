@@ -1,11 +1,11 @@
 {
-  "name": "Clitronic - AI Hardware Companion",
+  "name": "Clitronic · Voice for electronics",
   "short_name": "Clitronic",
-  "description": "Your multimodal AI companion for learning electronics. Identify components, understand circuits, and get hands-on guidance.",
+  "description": "Explore circuits and components with spoken questions and visual answers.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0d1117",
-  "theme_color": "#0d1117",
+  "background_color": "#05070a",
+  "theme_color": "#05070a",
   "orientation": "portrait-primary",
   "categories": ["education", "utilities", "productivity"],
   "icons": [

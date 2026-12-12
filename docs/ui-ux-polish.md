@@ -1,57 +1,52 @@
-# UI/UX Polish Notes
+# Voice demo interaction guide
 
-This document captures the current product-facing interaction patterns for Clitronic so future changes preserve the same UX direction.
+The home screen has two actions. The cyan **Tap to talk** orb starts live voice.
+**Play example** plays a bundled recording without microphone access or API calls.
+Keep the Clitronic wordmark, dark background and cyan accents consistent across both paths.
 
-## Product Direction
+## Playing the example
 
-Clitronic is a voice-first electronics assistant for workshop use. The interface should feel like an active instrument panel, not a chat transcript. Voice, text, and structured visual cards are all entry points into the same workflow.
+The two AI voices demonstrate a red LED on a 5 V supply in about 28 seconds. Assuming a 2 V
+forward drop, a 330 Ω series resistor gives about 9.1 mA. Changing it to 1 kΩ reduces the
+current to 3 mA. Keep the circuit, current and captions synchronized with the audio when
+the listener seeks on the waveform, pauses, resumes or replays.
 
-## Current Interaction Model
+**Tap to talk** during the example stops the audio and carries a brief description of the
+visible scene into the live session. Check that “Why did it get dimmer?” after the change
+has enough context. Closing the example or hiding the page stops playback.
 
-- The welcome screen offers push-to-talk, typed prompts, and example electronics questions.
-- The active session keeps text input and voice controls in a bottom control band.
-- The primary voice button starts capture while idle and cancels/stops active capture, processing, or speech states.
-- The mute button controls the user's microphone track. It does not mute assistant playback.
-- Live user and assistant transcript strips keep voice turns observable.
-- Recent turns reopen previous structured responses locally when possible.
-- Follow-up chips are generated from the current card type and submit ordinary text prompts.
+## Asking a question
 
-## Card System
+- Wait for microphone permission and the live connection before showing **Listening**.
+  A pause ends the question. The first answer should be readable with **Captions** off.
+- The orb shows what it does at each stage. During an answer the user can interrupt by
+  speaking again or tapping the orb. Muting affects microphone input only.
+- **Captions** shows the current question and spoken answer. Replaying the answer keeps
+  its card and makes no new chat request. Spoken follow-ups use recent turns in memory.
+- “Repeat that,” “stop speaking,” “show captions,” “hide captions” and “end session” are
+  local commands after transcription. The app still uses speech synthesis to replay a reply.
+- **End**, pressing Escape or hiding the page releases the microphone, stops audio and
+  clears the session.
 
-Structured cards should keep a consistent scan pattern:
+## Recording when live voice fails
 
-- Use `CardHeader` from `components/ui/card-layout.tsx` for titled cards.
-- Use `CountBadge` for compact metadata such as pins, checks, steps, options, or specs.
-- Keep copy actions in the header or result section when the copied content is concrete.
-- Keep safety callouts above long or collapsible content.
-- Use progressive disclosure for long procedural content instead of forcing tall mobile cards.
+On supported browsers, **Record a question** captures up to 30 seconds. Show the mic level
+and remaining time. Leave the clip in the browser for **Send recording** or **Discard**.
+**Retry live voice** starts a new connection attempt.
 
-Current long-content rule:
+**Hands-free** is a separate opt-in for one question. Explain before capture that a sustained,
+varying signal followed by a pause sends the clip to OpenAI for transcription. A manual stop
+or timeout still leaves the user in control. Discarding or hiding the page clears unsent audio.
 
-- Wiring cards show the first five steps by default.
-- Troubleshooting cards show the first five checks by default.
-- The full data remains available through the disclosure toggle.
-- Copy actions still copy the full wiring sequence.
+## Visual answers and accessibility
 
-## Safety Presentation
-
-Safety guidance is part of the product experience. It should be visible, specific, and consistent without changing the response schema.
-
-- `SafetyCallout` surfaces existing safety-relevant text from card data.
-- Wiring warnings remain fully visible and are not collapsed.
-- For mains electrical, fire, battery, structural, and code-compliance topics, responses should stay planning-oriented and recommend licensed professionals where appropriate.
-
-## Accessibility And Motion
-
-- Interactive controls should have explicit button semantics, labels, and disabled states.
-- Keyboard focus must remain visible.
-- Motion-heavy text and transcript effects should respect reduced-motion preferences.
-- Mobile layouts should avoid horizontal overflow except where deliberate, such as follow-up chip scrolling.
-
-## README Hero Asset
-
-The README hero image lives at `public/readme-hero.png`.
-
-Generation prompt summary:
-
-> Dark, high-contrast product visual for a voice-first electronics assistant, with an abstract microphone orb, live transcript strip, and electronics response cards. No readable text, no logos, no people, no watermarks.
+- Use `CardHeader` and `CountBadge` from `components/ui/card-layout.tsx` for titles and counts.
+  Keep the result and units easy to scan. Label library photos and diagrams clearly.
+- Show the first five wiring steps or troubleshooting checks with a toggle for the remainder.
+  **Copy steps** includes the full wiring sequence. Keep `SafetyCallout` and all wiring warnings
+  visible above collapsed content.
+- Keep mains electrical, fire, battery, structural and code-compliance advice at the planning
+  level. Recommend licensed professionals where appropriate.
+- Check labels, keyboard navigation, visible focus, reduced motion and narrow screens. Provide
+  accessible names for icon controls and text equivalents for circuit values and playback state.
+  Keep the orb and session controls reachable without horizontal scrolling.

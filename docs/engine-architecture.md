@@ -1,116 +1,85 @@
-# Interaction Engine Architecture
+# Voice interaction architecture
 
-Clitronic has one semantic answer engine. Realtime audio, structured generation, visual rendering,
-history, and speech are adapters around that answer; none may independently invent or commit a
-second answer.
+Each spoken question produces one structured answer. The card, optional captions and speech use
+that answer. The prerecorded example runs separately.
 
 ```mermaid
 flowchart LR
-  Mic["Microphone adapter"] --> RT["Realtime transcription + VAD"]
-  RT -->|"item_id + transcript"| Turn["Turn owner"]
-  Text["Text input adapter"] --> Turn
-  Turn -->|"one abortable request"| Chat["/api/chat"]
-  Chat --> Normalize["Normalize + server validation"]
-  Normalize --> Contract["Shared StructuredResponse decoder"]
-  Contract --> Commit["Atomic presentation commit"]
-  Commit --> Card["Visual card renderer"]
-  Commit --> History["Conversation history"]
-  Commit --> SpeechText["Bounded speech projection"]
-  SpeechText --> TTS["/api/speech exact-text TTS"]
-  TTS --> Audio["Owned audio playback"]
-  Card -->|"imageBlock only"| Images["Image resolution engine"]
+  Mic["Live microphone"] --> RT["WebRTC transcription"]
+  Clip["One recording"] --> Transcribe["/api/transcribe"]
+  RT --> Turn["Completed transcript"]
+  Transcribe --> Turn
+  Turn --> Command{"Local command?"}
+  Command -->|yes| Controls["Replay, stop, captions or end"]
+  Command -->|no| Chat["/api/chat"]
+  Chat --> Contract["Decode StructuredResponse"]
+  Contract --> Card["Current answer"]
+  Contract --> Context["In-memory follow-up context"]
+  Contract --> Speech["Bounded speech text"]
+  Speech --> TTS["/api/speech"]
+  TTS --> Audio["PCM playback"]
+  Card -->|"imageBlock"| Images["Image resolution"]
 ```
 
-## Non-negotiable invariants
+## Input paths
 
-1. **One answer per turn.** Realtime sessions are `type: "transcription"`; VAD has
-   `create_response: false` and `interrupt_response: false`. `/api/chat` is the only semantic answer
-   generator.
-2. **Validate before ownership.** Successful HTTP JSON is `unknown` until the shared Zod decoder
-   accepts it. Intent, rate-limit accounting, UI state, history, and speech cannot inspect or commit
-   an unchecked payload.
-3. **Every asynchronous result has an owner.** Voice turns use the provider's `item_id`; startup,
-   chat, speech fetch, and playback each use abortable ownership. Late, stale, or duplicate events
-   are ignored.
-4. **Speech is a projection, not another answer.** The exact bounded string derived from the
-   validated response is sent to fixed server-side TTS. No second conversational model paraphrases
-   the card.
-5. **Barge-in is atomic cancellation.** A new speech-start event cancels the old canonical request
-   and local speech before the new item can capture state.
-6. **Mute has one owner.** Microphone mute is input-only: it discards an open input turn but does not
-   cancel an already-processing canonical answer or its speech. Stop, page hiding, transport failure,
-   and unmount close the mic, data channel, peer connection, audio, object URLs, and timers. One
-   cleanup failure cannot prevent the remaining cleanup.
-7. **Visual cards remain structured.** The visual-card registry and JSON architecture are preserved;
-   invalid components or data shapes never reach a renderer.
-8. **Image state is explicit.** Remote image wire payloads decode to `ready`, `possible`, or `empty`.
-   The renderer adds an `unavailable` presentation state for request, parsing, or provider failure.
-   Only confident, proxy-compatible results are publicly cached; a provider outage is never
-   presented as a valid no-match.
+- **Play example** uses bundled AI voices and timed visuals. Playback needs no microphone, API
+  request or conversation turn. Starting live voice from the example stops playback and adds a
+  brief description of the current scene to the session for spoken follow-ups.
+- **Tap to talk** opens the microphone with permission. `/api/realtime/session` checks the
+  origin and rate limit before issuing a short-lived, non-cacheable client secret.
+  The browser posts its WebRTC offer to OpenAI at `/v1/realtime/calls?intent=transcription`.
+  Omitting the intent can cause a model-required error even with a transcription secret.
+  The session uses far-field noise reduction and semantic voice activity detection.
+  `hooks/useVoiceInteraction.ts` matches events by `item_id`, displays optional partial captions
+  and accepts a completed transcript only once.
+- **Recording fallback** uses `MediaRecorder` when live voice fails. By default the browser holds
+  one clip for Send recording or Discard. Opting into Hands-free allows one automatic upload
+  after sustained, varying input followed by a pause. A manual stop or the 30-second limit
+  leaves the clip for review. The detector measures signal level and cannot identify speech.
+  `/api/transcribe` checks origin, rate limits, size (4 MiB), media type and file signatures
+  before sending WebM, MP4 or WAV to OpenAI. Its response contains the transcript only.
 
-## Turn lifecycle
+## Turn ownership and validation
 
-```mermaid
-stateDiagram-v2
-  [*] --> Listening
-  Listening --> Capturing: "speech_started(item_id)"
-  Capturing --> Transcribing: "speech_stopped(same item_id)"
-  Transcribing --> Processing: "transcription.completed once"
-  Processing --> Speaking: "validated response + TTS ready"
-  Processing --> Listening: "no speech text or nonfatal TTS failure"
-  Speaking --> Listening: "audio ended"
-  Speaking --> Capturing: "barge-in cancels old audio"
-  Capturing --> Listening: "transcription.failed"
-  Transcribing --> Listening: "transcription.failed"
-  Listening --> [*]: "stop, hide, or teardown"
-```
+Whole control phrases are handled by `lib/ai/voice-commands.ts` after transcription.
+Only questions continue through the chat request flow.
 
-The UI label remains a derived view of this lifecycle. The source of truth is ownership: an event may
-change state only when its `item_id` is current and has not already completed.
+1. `useConversationState` submits the cleaned question with recent messages and `inputMode: "voice"`.
+   Optional `transcriptMeta` is untrusted diagnostic data. The browser's 45-second deadline covers
+   the request and response body. A new spoken turn cancels the previous request and playback.
+2. `/api/chat` validates and sanitizes the input. Matching mains safety, simple LED resistor and
+   photo requests can return deterministic responses. Other questions use structured generation,
+   normalization and server validation. The browser decodes every successful payload with the
+   shared Zod contract before updating the display, usage counter, context or speech.
+3. Successful turns retain up to four complete question and answer-summary pairs in memory.
+   A daily usage counter can persist in local storage. Ending the session or hiding the page
+   clears conversation context. A stale, aborted or duplicate result cannot replace the active answer.
+4. Speech derives from the validated response, including safety warnings. `/api/speech` accepts
+   a same-origin JSON body containing only `text` (up to 600 characters and 4 KiB per request).
+   `hooks/speech-playback.ts` checks the stream format and schedules 24 kHz PCM through Web Audio.
+   Replay requests speech again for the current answer without submitting a chat turn. A speech
+   failure leaves the card visible.
+5. Muting discards an open input turn and leaves answer generation and playback alone. Ending,
+   hiding or unmounting stops capture and playback, aborts outstanding work and releases tracks,
+   connections and timers. Late callbacks must check ownership before updating the UI.
 
-## Boundary behavior
+## Images and safety
 
-| Boundary         | Accepted input                                                   | Rejection behavior                                                            |
-| ---------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| Realtime session | Same-origin request, rate budget, valid server key               | Non-cacheable safe error; no key or upstream detail reflection                |
-| Realtime event   | Current `item_id`, canonical event type                          | Ignore stale/duplicate events; transcription failure returns to listening     |
-| Chat response    | Shared `StructuredResponse` contract                             | No usage, UI, history, or speech mutation                                     |
-| Speech route     | Same-origin strict `{ "text": string }`, ≤600 characters, ≤4 KiB | No truncation; safe non-cacheable JSON error                                  |
-| Speech playback  | Current turn, current fetch owner, non-empty audio               | Preserve the card; cancel or report speech as a nonfatal presentation failure |
-| Image resolution | Parsed wire contract, HTTPS proxy-compatible candidates          | Keep the card shell and expose an honest possible/no-match/unavailable state  |
+Photo cards can show an attributed bundled reference while remote results load. The search
+service distinguishes `ready`, `possible` and `empty`. Provider or transport failure is
+`unavailable`. Only confident, proxy-compatible results enter the long-lived cache. The image
+proxy checks HTTPS host policy, public DNS, byte limits, media type and raster signatures.
+The renderer can retain a working thumbnail, promote reserve candidates or offer a labelled
+local photo or diagram. See `public/references/credits.json` for photo credits.
 
-## Visual resolution engine
-
-Image resolution is a separate presentation adapter. Component lookups use focused curated
-profiles; multi-object environments use compound scene profiles so an electronics bench cannot
-collapse into one jumper-wire result. Provider responses are untrusted until their envelope,
-candidate bounds, URL policy, metadata, confidence invariant, and final wire payload all validate.
-
-The renderer loads a thumbnail first, promotes reserve candidates when a source fails, retains a
-proven thumbnail when a full-resolution upgrade fails, and carries failed URLs into an explicit
-retry. The proxy independently enforces HTTPS host policy, public DNS resolution, byte limits,
-declared media type, and raster file signatures. Low-confidence and empty results are never stored
-in the long-lived service cache.
-
-## Safety ownership
-
-Safety remains part of the canonical structured response. TTS extracts deterministic safety facts
-from every card type that can receive server-side safety augmentation, so an existing warning is not
-silently omitted. The speech projection never invents new electrical instructions. Mains electrical,
-structural, battery, fire, and code-compliance work remains planning guidance with
+Keep safety guidance visible on the card and in the speech projection. Mains electrical work,
+structural changes, batteries, fire risks and code compliance require planning guidance and
 licensed-professional advice where appropriate.
 
-## Verification gates
+## Verification
 
-- Pure contract tests cover malformed successful JSON, forged intent, every visual-card speech
-  projection, length bounds, and warning retention.
-- Turn tests cover stale items, duplicate completion, replacement, invalidation, and data-channel send
-  races.
-- Route tests cover origin enforcement, body limits, rate limits, credential rotation, redacted errors,
-  timeouts, cancellation, exact upstream TTS parameters, and response headers.
-- Image tests cover scene-vs-component routing, provider outage semantics, URL-policy parity, cache
-  isolation, malformed siblings, retry exclusions, reserve promotion, and thumbnail restoration.
-- The full repository gate is `npm run validate`, `npm test`, and `npm run build`.
-- Every answer-shaping optimization additionally runs the 41-case AutoResearch quality experiment.
-- Release verification includes a real transcription client-secret check, a real short TTS check, and
-  rendered browser inspection. Microphone permission remains a user-controlled browser action.
+Run `npm run validate`, `npm test` and `npm run build` for web changes. Tests cover turn ownership,
+cancellation, recording limits, response validation, warning retention, audio streaming and
+image handling. Use the [quality loop](autoresearch-quality-loop.md) for answer changes and the
+[release checks](deployment.md) for real microphone, playback and deployment verification.

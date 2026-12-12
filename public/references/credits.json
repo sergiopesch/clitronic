@@ -1,0 +1,100 @@
+{
+  "uno-r3": {
+    "title": "Arduino uno r3.jpg",
+    "author": "MakeMagazinDE",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Arduino_uno_r3.jpg"
+  },
+  "esp32": {
+    "title": "ESP32 Espressif ESP-WROOM-32 Dev Board (2).jpg",
+    "author": "Ubahnverleih",
+    "license": "CC0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "source": "https://commons.wikimedia.org/wiki/File:ESP32_Espressif_ESP-WROOM-32_Dev_Board_(2).jpg"
+  },
+  "pico": {
+    "title": "Raspberry Pi Pico oblique.jpg",
+    "author": "Phiarc",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Raspberry_Pi_Pico_oblique.jpg"
+  },
+  "pi4": {
+    "title": "Raspberry Pi 4 Model B - Top.jpg",
+    "author": "Laserlicht",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Raspberry_Pi_4_Model_B_-_Top.jpg"
+  },
+  "breadboard": {
+    "title": "400 points breadboard.jpg",
+    "author": "oomlout",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+    "source": "https://commons.wikimedia.org/wiki/File:400_points_breadboard.jpg"
+  },
+  "resistors": {
+    "title": "Electronic-Axial-Lead-Resistors-Array.jpg",
+    "author": "Evan-Amos",
+    "license": "Public domain",
+    "licenseUrl": null,
+    "source": "https://commons.wikimedia.org/wiki/File:Electronic-Axial-Lead-Resistors-Array.jpg"
+  },
+  "led": {
+    "title": "5mm Red LED.jpg",
+    "author": "oomlout",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+    "source": "https://commons.wikimedia.org/wiki/File:5mm_Red_LED.jpg"
+  },
+  "capacitors": {
+    "title": "Electrolytic capacitors-P1090328.JPG",
+    "author": "Elcap",
+    "license": "CC0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "source": "https://commons.wikimedia.org/wiki/File:Electrolytic_capacitors-P1090328.JPG"
+  },
+  "dht11": {
+    "title": "Dht11.jpg",
+    "author": "Edwiyanto",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Dht11.jpg"
+  },
+  "hc-sr04": {
+    "title": "HC SR04 Ultrasonic Module.jpg",
+    "author": "Suyash Dwivedi",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:HC_SR04_Ultrasonic_Module.jpg"
+  },
+  "tmp36": {
+    "title": "Temperature Sensor (TMP36).jpg",
+    "author": "oomlout",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Temperature_Sensor_(TMP36).jpg"
+  },
+  "workbench": {
+    "title": "Electronics workbench.jpg",
+    "author": "James Bastow",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Electronics_workbench.jpg"
+  },
+  "network-rack": {
+    "title": "19-inch rackmount Ethernet switches and patch panels.jpg",
+    "author": "Dsimic",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:19-inch_rackmount_Ethernet_switches_and_patch_panels.jpg"
+  },
+  "esp32-prototype": {
+    "title": "ESP32 SH1106 Power-Meter 01.jpg",
+    "author": "King of Pwnt",
+    "license": "CC0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "source": "https://commons.wikimedia.org/wiki/File:ESP32_SH1106_Power-Meter_01.jpg"
+  }
+}

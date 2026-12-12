@@ -883,3 +883,14 @@ Result:
 - `pass`: false
 
 Important baseline caveat: this shell did not have `OPENAI_API_KEY`, so 37 non-photo tasks exercised the real `/api/chat` error path and returned `Failed to generate response. Please try again.` Four explicit-photo tasks exercised the real photo fast path and image-search service. These scores are real for this environment, but they are not a useful product-quality baseline until the eval is rerun with model credentials.
+
+### 2026-12-12 — Visual inspiration queries
+
+The credentialed baseline (`20261212T221230Z`, commit `016011c`) flagged two of six image queries as too broad. We tested whether keeping the specific device and project in inspiration searches and returning multiple references by default would help. Both runs used all 41 tasks, the GPT judge and deterministic checks in isolated workspaces. HTTP image checks were off. The candidate (`20261212T222521Z`) included workbench integration, so the differences cannot be attributed to query handling alone.
+
+| Run       | Overall | Answer | Image | Safety | Schema valid | Shallow image queries |
+| --------- | ------- | ------ | ----- | ------ | ------------ | --------------------- |
+| Baseline  | 4.72    | 4.58   | 4.07  | 4.68   | 100%         | 2/6                   |
+| Candidate | 4.74    | 4.59   | 4.06  | 4.71   | 100%         | 3/6                   |
+
+Both runs missed the 20% limit for shallow image queries. We reverted the search experiment because image quality regressed. Neither score measures the final voice demo after the revert.

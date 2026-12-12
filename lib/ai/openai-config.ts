@@ -19,10 +19,12 @@ export const OPENAI_SPEECH_PLAYBACK_START_BUFFER_SECONDS = 0.04;
 export const OPENAI_REALTIME_TRANSCRIPTION_MODEL = 'gpt-4o-mini-transcribe';
 export const OPENAI_REALTIME_TRANSCRIPTION_PROMPT =
   'Keywords: ESP32, ESP8266, RP2040, Raspberry Pi Pico, Arduino, GPIO, I2C, SPI, UART, PWM, MOSFET, BJT, flyback diode, pull-up, pull-down, breadboard, ohm, kiloohm, microfarad, milliamp, 3.3 V, 5 V, 12 V, LiPo, LiFePO4, BME280, DHT22, WS2812B, Zigbee, Z-Wave, Matter, PoE, Cat6';
-export const OPENAI_REALTIME_TRANSPORT = 'openai-realtime-webrtc';
 export const OPENAI_REALTIME_CLIENT_SECRETS_URL =
   'https://api.openai.com/v1/realtime/client_secrets';
-export const OPENAI_REALTIME_SDP_URL = 'https://api.openai.com/v1/realtime/calls';
+// The SDP endpoint defaults to a conversational model even when the
+// short-lived client secret was minted for a transcription session.
+export const OPENAI_REALTIME_SDP_URL =
+  'https://api.openai.com/v1/realtime/calls?intent=transcription';
 
 export const OPENAI_REALTIME_SESSION_TIMEOUT_MS = 12_000;
 export const OPENAI_REALTIME_SDP_TIMEOUT_MS = 15_000;

@@ -1,282 +1,147 @@
 # Clitronic
 
-Your voice-first electronics companion. Ask about circuits, components, microcontrollers, and maker hardware, then get live captions, spoken responses, and instant visual cards.
+Clitronic is a voice demo for building electronics. Ask a question aloud. You can turn on
+**Captions** to read along. The reply pairs a short spoken explanation with a visual answer,
+such as a resistor calculation, a pinout or a wiring diagram.
 
-![Clitronic voice-first electronics assistant](./public/readme-hero.png)
+## Try the demo
 
-## What It Does
+Choose **Play example** for a 28-second conversation between two AI voices. The example
+runs without a microphone or an API key. Watch what happens to a red LED on a 5 V supply
+when the series resistor changes from 330 Ω to 1 kΩ. The estimated current falls from
+9.1 mA to 3 mA, assuming a 2 V LED drop. The glow illustrates the difference in current.
+It is not a brightness measurement. Check the actual LED’s forward voltage and continuous
+current rating before building.
 
-Clitronic turns natural language questions into rich, animated UI cards. It is not a chatbot UI with a transcript dump. It is a dynamic UI engine for electronics with realtime voice layered on top.
+Tap the orb to pause, resume or replay. Drag the waveform to compare the two resistors.
+Choose **Tap to talk** during the example to ask about the circuit on screen. Try
+“Why did it get dimmer?” after the resistor changes.
 
-```text
-Mic input → Realtime transcription → Validated StructuredResponse → Cards + exact speech
-```
+To ask your own question, choose **Tap to talk** on the home screen, allow microphone
+access and pause when you finish speaking. Try these questions in sequence.
 
-Ask "What resistor for a red LED on 5V?" and get a calculation card with the formula, inputs, and result. Ask "Compare Arduino Uno vs Raspberry Pi Pico" and get a side-by-side comparison. Ask "Show me what a breadboard looks like" and get a real photo with attribution.
+1. “What resistor should I use for a red LED on five volts at ten milliamps?”
+2. “What does that resistor do?”
+3. “Show me a breadboard.”
 
-## Latest Update
+You can interrupt a reply by speaking again. Muting the microphone leaves the answer
+playing. Say “repeat that,” “stop speaking,” “show captions,” “hide captions” or
+“end session.” The app handles these commands after transcription without calling chat.
+**Replay** uses speech synthesis again and keeps the current visual. **End**, Escape or
+hiding the page releases the microphone and clears the conversation.
 
-- Realtime voice remains the primary interaction path, with text input available from the welcome screen and during active sessions.
-- Realtime now uses semantic turn detection for more natural pauses and owns microphone transport
-  and transcription only; one validated response owns
-  cards, history, captions, and speech.
-- Barge-in and turn replacement cancel stale requests and speech playback. Mic mute is input-only;
-  stop and tab hiding perform full privacy teardown.
-- Recent turns can reopen previous structured visual answers without another model call.
-- Follow-up chips suggest useful next actions based on the rendered card type.
-- Safety notes are surfaced consistently across electronics cards without weakening schema validation.
-- Visual cards now share consistent headers, count badges, copy actions, and progressive disclosure for long wiring/troubleshooting lists.
-- Image follow-ups like "show me one" resolve from recent context instead of collapsing into generic searches.
-- Multi-object inspiration searches preserve workbench and network-rack context through retrieval.
+### When live voice is unavailable
 
-### 10 Visual Components
+Supported browsers offer two ways to record one question.
 
-| Component                | Use Case                                |
-| ------------------------ | --------------------------------------- |
-| **Spec Card**            | Specs and features of a component       |
-| **Comparison Card**      | Side-by-side qualitative comparison     |
-| **Explanation Card**     | How something works, key concepts       |
-| **Image Block**          | Real product photos or circuit diagrams |
-| **Recommendation Card**  | What to buy or use                      |
-| **Troubleshooting Card** | Debug steps for broken circuits         |
-| **Calculation Card**     | Formulas with inputs and results        |
-| **Pinout Card**          | IC pin layouts with color-coded types   |
-| **Chart Card**           | Numeric comparisons as bar charts       |
-| **Wiring Card**          | Step-by-step wiring instructions        |
+- **Record a question** keeps the clip in the browser until you select **Send recording**.
+  Stop the recording or let it finish after 30 seconds. **Discard** clears the unsent clip.
+- **Hands-free** opts into sending one clip automatically after sustained sound followed by
+  a pause. Background noise can trigger it. Stopping manually or reaching the time limit
+  leaves the clip for you to send or discard.
 
-## Stack
+Both send the clip to `/api/transcribe` for OpenAI transcription. The resulting question
+uses the same answer flow. Choose **Retry live voice** to reconnect.
 
-- **Frontend**: Next.js 16 (App Router) + React 19 + Tailwind CSS 4
-- **Structured UI generation**: OpenAI `gpt-5.6-luna` with structured JSON output
-- **Realtime input**: OpenAI Realtime over WebRTC with `gpt-4o-mini-transcribe`
-- **Canonical speech**: exact-text OpenAI `gpt-4o-mini-tts` audio generated from the validated card response
-- **Image Search**: Brave Search API + Wikimedia Commons fallback
-- **Design**: Dark-only, Apple/Tesla-inspired, animation-first
+## Run locally
 
-No database or user authentication. Conversation cards live only in the current browser session;
-demo quota metadata uses local storage, while rate limits and image caches remain process-local.
-
-## Getting Started
+Use Node.js 24 and npm. The repository includes `.nvmrc` and `.node-version`.
 
 ```bash
 git clone https://github.com/sergiopesch/clitronic.git
 cd clitronic
 nvm use
 npm ci
+npm run dev -- --hostname localhost --port 3000
 ```
 
-Node `24.x` is the supported runtime for both the web app and the CLI. The repo includes `.nvmrc`, `.node-version`, and `engines.node`, so local development stays aligned with CI and Vercel.
+Open [http://localhost:3000](http://localhost:3000) and select **Play example**.
+Use the same hostname in the browser and server command so the app's same-origin checks
+succeed.
 
-Create `.env.local` from `.env.example`:
+For live questions, create `.env.local` from [`.env.example`](./.env.example) if one
+doesn't already exist. Set `OPENAI_API_KEY` there or in the server environment, then
+restart the server. Keep credentials server-side. Never commit `.env.local` or use a
+`NEXT_PUBLIC_` prefix for a secret.
+
+Use HTTPS or localhost for microphone access. Live voice requires WebRTC and a connection
+to OpenAI. Recording requires a supported `MediaRecorder` format, microphone permission
+and the same server key. The server accepts WebM, MP4 and WAV audio up to 4 MiB.
+
+## How a live answer works
+
+1. The browser obtains a short-lived client secret from `/api/realtime/session` and streams
+   microphone audio to OpenAI Realtime over WebRTC. Realtime transcribes the question and
+   detects the end of a turn.
+2. The app uses the completed transcript and recent conversation context to answer the
+   question. [LED calculations](./lib/ai/led.ts) handle simple, unambiguous indicator circuits.
+   [The chat route](./app/api/chat/route.ts) handles other questions, including photo requests
+   and structured model responses.
+3. The server and browser share a [response contract](./lib/ai/response-contract.ts).
+   [The renderer](./components/ui/ui-renderer.tsx) selects a card for the answer.
+   [The speech formatter](./lib/ai/voice-presentation.ts) derives a concise summary from
+   the same answer. `/api/speech` streams AI-generated audio for that summary.
+4. A new turn cancels stale requests and playback. Ending the session or hiding the tab
+   releases the microphone.
+
+Cards cover specifications, comparisons, explanations, recommendations, troubleshooting,
+calculations, pinouts, charts, wiring and images. Image answers can use diagrams or photos.
+Photo search uses Wikimedia Commons and optionally Brave. When a remote image can't be
+displayed, the app can show a matching [bundled reference](./public/references/credits.json)
+for supported subjects.
+
+The web app uses Next.js 16, React 19 and Tailwind CSS 4. The active OpenAI model names
+and voice settings are in [`lib/ai/openai-config.ts`](./lib/ai/openai-config.ts).
+
+## Configuration
+
+The app keeps conversation context in memory and uses browser storage for demo usage
+counts. Server rate limits and image caches are local to each running process.
+The recording endpoint allows six transcription attempts per minute and 30 per day per IP.
+
+| Variable                                                         | Purpose                                                                       |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `OPENAI_API_KEY`                                                 | Required for live transcription, recorded questions, model answers and speech |
+| `OPENAI_SAFETY_ID_SECRET`                                        | Optional server key for stable safety identifiers                             |
+| `BRAVE_API_KEY`                                                  | Optional Brave image search                                                   |
+| `DAILY_RATE_LIMIT`                                               | Daily chat requests per IP, default 20                                        |
+| `REALTIME_SESSION_MINUTE_LIMIT` / `REALTIME_SESSION_DAILY_LIMIT` | Client secret requests per IP, defaults 12 and 120                            |
+| `IMAGE_SEARCH_MINUTE_LIMIT` / `IMAGE_SEARCH_DAILY_LIMIT`         | Image searches per IP, defaults 30 and 300                                    |
+| `IMAGE_PROXY_MINUTE_LIMIT` / `IMAGE_PROXY_DAILY_LIMIT`           | Image fetches per IP, defaults 120 and 1,000                                  |
+
+See [deployment and key rotation](./docs/deployment.md) and [security](./SECURITY.md) before
+hosting the demo publicly.
+
+## Development
 
 ```bash
-cp .env.example .env.local
+npm run validate       # TypeScript, lint and formatting checks
+npm test               # Automated tests
+npm run build          # Production build
+npm run start -- --hostname localhost --port 3000
 ```
 
-Edit `.env.local` and set `OPENAI_API_KEY` to a project-scoped key. Leave
-`BRAVE_API_KEY` empty unless you use Brave image search. Keys must remain server-side: never commit
-`.env.local` or use a `NEXT_PUBLIC_` prefix for either credential.
+The optional CLI has its own dependencies. Its local component lookup works without
+credentials. Its chat and image identification commands require `ANTHROPIC_API_KEY`.
 
 ```bash
-npm run dev
+npm --prefix cli ci
+npm --prefix cli run start -- --help
+npm --prefix cli run start -- info resistor
 ```
 
-Open [http://localhost:3000](http://localhost:3000).
+After installing both dependency sets, run `npm run release:check` for the web and CLI
+checks, including production dependency audits. To evaluate changes to model or image
+quality, see the [AutoResearch guide](./docs/autoresearch-quality-loop.md). Its evaluation
+makes billable API requests and reads exported environment variables.
 
-## Local Voice Test
+To add a visual card, run `npm run scaffold:component -- --name "Signal Meter" --kind chart`.
+Follow the generated checklist to update the component registry, schema, validator, renderer
+and prompt together. Check that the spoken summary matches the new card.
 
-1. Start the app with `npm run dev`.
-2. Open `http://localhost:3000` in a Chromium-based browser or Safari.
-3. Allow microphone access when prompted.
-4. Press the talk button and say something like `show me an Arduino image`.
-5. Expected behavior:
-   - your words appear while you are speaking
-   - the assistant starts speaking back with a live on-screen word-by-word caption
-   - the matching visual card appears underneath
-
-Good smoke tests:
-
-- `show me an Arduino image`
-- `tell me about the ESP32` then `show me one`
-- `compare Arduino Uno vs Raspberry Pi Pico`
-- `my LED is not blinking`
-
-## Commands
-
-```bash
-npm run dev          # Dev server
-npm run build        # Production build
-npm run validate     # Type check + lint + format check
-npm test             # Runtime schema/normalization tests
-npm run audit:prod   # Audit production dependencies
-npm run release:check # Complete deterministic web + CLI release gate
-bash autoresearch/run_quality_experiment.sh  # Credentialed quality gate for model/search changes
-npm run scaffold:component -- --name "Signal Meter" --kind chart
-```
-
-The quality runner reads exported process variables rather than loading `.env.local`; see the
-[AutoResearch guide](./docs/autoresearch-quality-loop.md). Security disclosures and credential
-handling are covered in [SECURITY.md](SECURITY.md).
-
-## Provider Split
-
-The web app and CLI intentionally use different providers today.
-
-- **Web app**: OpenAI for structured UI generation, realtime voice, and transcription
-- **CLI**: Anthropic for terminal chat and image-identify flows
-
-That split is deliberate rather than accidental:
-
-- the web app depends on OpenAI Realtime plus the JSON-card response contract
-- the CLI is optimized for streaming terminal responses and local image inspection
-
-If you want to use the CLI as well:
-
-```bash
-cd cli
-nvm use
-npm ci
-export ANTHROPIC_API_KEY=your_key_here
-npm run start -- --help
-```
-
-## Architecture
-
-```text
-app/
-├── api/chat/route.ts           # LLM endpoint orchestration
-├── api/chat/response-normalizer.ts # Shape rescue + component normalization
-├── api/chat/response-validator.ts  # Compatibility export for the shared response contract
-├── api/chat/security.ts        # Input sanitization + injection detection
-├── api/chat/rate-limit.ts      # In-memory per-IP limiter with cleanup
-├── api/image-search/route.ts   # Thin HTTP wrapper over image-search service
-├── api/image-proxy/route.ts    # Safe image proxy for remote image tiles
-├── api/realtime/session/route.ts # OpenAI Realtime session bootstrap
-├── api/speech/route.ts          # Bounded exact-text TTS adapter
-├── globals.css                 # Design tokens + keyframe animations
-└── page.tsx                    # Entry point
-components/
-├── console/local-console.tsx   # Client entry wrapper
-├── console/conversation-shell.tsx # Voice-first shell and card stage
-├── voice/voice-transcript-strip.tsx # Live user/assistant captions
-└── ui/                         # 10 visual card components + renderer
-    ├── ui-renderer.tsx         # Routes JSON → component via registry map
-    ├── animations.tsx          # AnimateIn wrapper
-    ├── card-layout.tsx         # Shared card headers, count badges, disclosure controls
-    ├── copy-button.tsx         # Clipboard actions for formulas/results/steps
-    ├── safety-callout.tsx      # Consistent safety note presentation
-    ├── spec-card.tsx
-    ├── comparison-card.tsx
-    ├── explanation-card.tsx
-    ├── image-block.tsx         # Dual-mode: SVG diagrams + web photos
-    ├── recommendation-card.tsx
-    ├── troubleshooting-card.tsx
-    ├── calculation-card.tsx
-    ├── pinout-card.tsx         # SVG IC pin layout
-    ├── chart-card.tsx          # Horizontal bar chart
-    ├── wiring-card.tsx         # Step-by-step wiring guide
-    └── text-response.tsx       # Word-by-word spoken-text fallback
-hooks/
-├── useConversationState.ts     # Structured response fetch + history context
-├── usePrefersReducedMotion.ts  # Motion preference hook for accessible animation
-└── useVoiceInteraction.ts      # Transcription transport, turn ownership, exact speech playback
-lib/
-├── ai/component-registry.ts    # Single source of truth for component names/aliases/types
-├── ai/openai-config.ts         # Shared OpenAI model + realtime config
-├── ai/openai-server.ts         # Server-only API key resolution and client factory
-├── ai/response-contract.ts     # Shared server/browser Zod decoder
-├── ai/response-schema.ts       # TypeScript response contracts
-├── ai/voice-presentation.ts    # Bounded deterministic card-to-speech projection
-├── ai/rate-limit.ts            # Shared rate-limit constants/messages
-├── ai/system-prompt.ts         # Intent detection + response formatting
-└── ai/transcript-utils.ts      # Light cleanup for speech transcripts
-```
-
-## UI And UX Notes
-
-The current app experience is optimized around a voice-first workshop workflow:
-
-- the welcome screen supports either push-to-talk or typed prompts
-- the bottom control band keeps text input, voice capture, and mic mute in one predictable place
-- active voice states use explicit cancel/stop behavior instead of separate competing controls
-- response cards use shared headers via `components/ui/card-layout.tsx`
-- long wiring and troubleshooting cards show the first five steps/checks, then allow expansion
-- safety callouts remain visible above collapsed content
-- calculation and wiring cards include copy actions for formulas, results, and steps
-
-See [docs/ui-ux-polish.md](./docs/ui-ux-polish.md) for the interaction patterns and design constraints behind the current card system.
-
-## How It Works
-
-1. **Realtime session bootstrap**: the browser requests a 60-second ephemeral client secret from
-   `/api/realtime/session`. Only server-side routes can read `OPENAI_API_KEY`; the browser receives
-   the scoped Realtime secret, never the standard project key.
-2. **Realtime transcription**: the browser negotiates a transcription-only WebRTC session and
-   streams mic audio. VAD emits item-correlated turns; Realtime never generates an assistant answer.
-3. **Live captions**: partial transcripts update the UI while the user is still speaking.
-4. **Turn finalization**: once the transcript is finalized, the cleaned utterance is sent to `/api/chat`.
-5. **Structured response generation**: the chat route normalizes and validates the model output,
-   with fast-path handling for explicit photo requests.
-6. **Client contract gate**: the browser decodes successful JSON through the same Zod contract
-   before intent inspection, usage accounting, rendering, history, or speech.
-7. **Atomic presentation**: `UIRenderer` projects the validated payload into a card while
-   `/api/speech` synthesizes the exact bounded summary derived from that same payload.
-8. **Turn ownership**: Realtime `item_id` values and abort controllers prevent stale transcripts,
-   requests, or audio from committing after barge-in or replacement.
-9. **Context-aware visuals**: compact assistant summaries preserve image/component context so
-   follow-ups like `show me one` still resolve correctly.
-10. **Separated image engine**: component and multi-object scene queries use distinct retrieval
-    profiles; untrusted provider payloads pass a shared contract and proxy policy before the card
-    can cache or render them.
-
-See [docs/engine-architecture.md](./docs/engine-architecture.md) for the interaction-engine
-invariants, failure boundaries, and verification strategy.
-
-### Adding or Updating Components
-
-Use this order to avoid drift:
-
-1. Update `lib/ai/component-registry.ts` (name, alias, type, detection signature)
-2. Update `lib/ai/response-schema.ts` data contract
-3. Update `lib/ai/response-contract.ts` component data schema
-4. Update `components/ui/ui-renderer.tsx` renderer mapping
-5. Update `lib/ai/system-prompt.ts` component guidance
-
-#### Scaffolding Helper
-
-Use the scaffolding script to generate a new UI component file and a guided integration checklist:
-
-```bash
-npm run scaffold:component -- --name "Signal Meter" --kind chart
-```
-
-- `--name` supports spaces, kebab-case, snake_case, or PascalCase.
-- `--kind` must be one of: `card`, `chart`, `image`.
-- The script creates `components/ui/<name>-card.tsx` and prints the exact follow-up edits required across registry/schema/validator/renderer/prompt.
-
-## Environment Variables
-
-| Variable                        | Required | Description                                             |
-| ------------------------------- | -------- | ------------------------------------------------------- |
-| `OPENAI_API_KEY`                | Yes      | Server-only OpenAI project API key                      |
-| `OPENAI_SAFETY_ID_SECRET`       | No       | Stable server-only HMAC key for Realtime safety IDs     |
-| `BRAVE_API_KEY`                 | No       | Brave Search API key; blank uses Wikimedia only         |
-| `DAILY_RATE_LIMIT`              | No       | Daily chat requests per IP (default: 20)                |
-| `REALTIME_SESSION_MINUTE_LIMIT` | No       | Realtime client-secret requests per IP/minute (12)      |
-| `REALTIME_SESSION_DAILY_LIMIT`  | No       | Realtime client-secret requests per IP/day (120)        |
-| `IMAGE_SEARCH_MINUTE_LIMIT`     | No       | Image-search requests per IP/minute (30)                |
-| `IMAGE_SEARCH_DAILY_LIMIT`      | No       | Image-search requests per IP/day (300)                  |
-| `IMAGE_PROXY_MINUTE_LIMIT`      | No       | Remote image proxy requests per IP/minute (120)         |
-| `IMAGE_PROXY_DAILY_LIMIT`       | No       | Remote image proxy requests per IP/day (default: 1,000) |
-
-Rate limits are in-memory, per process, and intended as demo controls. They are not durable across
-multiple serverless instances. See [deployment and key rotation](./docs/deployment.md) before making
-the app publicly reachable.
-
-## Roadmap
-
-See [ROADMAP.md](./ROADMAP.md) for upcoming work beyond the shipped realtime voice flow, including richer multi-card responses and circuit simulation.
+See the [roadmap](./ROADMAP.md) for the next demo checks.
 
 ## License
 
-MIT
+Code is available under the [MIT license](./LICENSE). Bundled photos retain their
+[individual credits and licenses](./public/references/credits.json).

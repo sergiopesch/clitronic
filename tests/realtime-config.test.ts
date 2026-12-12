@@ -12,7 +12,14 @@ test('realtime config uses GA client-secret and WebRTC endpoints', () => {
     OPENAI_REALTIME_CLIENT_SECRETS_URL,
     'https://api.openai.com/v1/realtime/client_secrets'
   );
-  assert.equal(OPENAI_REALTIME_SDP_URL, 'https://api.openai.com/v1/realtime/calls');
+  const endpoint = new URL(OPENAI_REALTIME_SDP_URL);
+  assert.equal(endpoint.origin + endpoint.pathname, 'https://api.openai.com/v1/realtime/calls');
+});
+
+test('WebRTC negotiation explicitly requests the same transcription intent as the secret', () => {
+  const { searchParams } = new URL(OPENAI_REALTIME_SDP_URL);
+  assert.equal(searchParams.get('intent'), OPENAI_REALTIME_CLIENT_SECRET_CONFIG.session.type);
+  assert.equal(searchParams.has('model'), false);
 });
 
 test('realtime client secret payload wraps a transcription-only session', () => {

@@ -13,6 +13,7 @@ import {
   shouldRestoreLoadedThumbnail,
   shouldUpgradeToFullImage,
 } from '@/lib/ui/image-sources';
+import { matchReferencePhoto } from '@/lib/ui/reference-photos';
 
 /**
  * Dual-mode image block:
@@ -34,6 +35,7 @@ export function ImageBlock({ data }: { data: ImageBlockData }) {
       <div className="bg-surface-0/40 flex justify-center overflow-x-auto px-3 py-4 sm:px-5 sm:py-5">
         {mode === 'photo' ? (
           <PhotoRenderer
+            key={data.searchQuery ?? caption}
             searchQuery={data.searchQuery ?? caption}
             imageCount={data.imageCount}
             caption={caption}
@@ -106,6 +108,8 @@ function PhotoRenderer({ searchQuery, imageCount, caption, description }: PhotoR
   );
   const [images, setImages] = useState<ImageSearchCandidate[]>([]);
   const [failedImageUrls, setFailedImageUrls] = useState<Set<string>>(() => new Set());
+  const [webPhotoReady, setWebPhotoReady] = useState(false);
+  const [referenceFailed, setReferenceFailed] = useState(false);
   const [retryAttempt, setRetryAttempt] = useState(0);
   const [msgIndex, setMsgIndex] = useState(0);
   const msgRef = useRef(0);
@@ -146,7 +150,10 @@ function PhotoRenderer({ searchQuery, imageCount, caption, description }: PhotoR
       params.append('exclude', excludedUrl);
     }
 
-    fetch(`/api/image-search?${params.toString()}`, { signal: controller.signal })
+    const search = navigator.onLine
+      ? fetch(`/api/image-search?${params.toString()}`, { signal: controller.signal })
+      : Promise.reject(new Error('Offline'));
+    search
       .then((res) => {
         if (!res.ok) throw new Error('fetch failed');
         return res.json() as Promise<unknown>;
@@ -180,6 +187,8 @@ function PhotoRenderer({ searchQuery, imageCount, caption, description }: PhotoR
     setState('loading');
     setImages([]);
     setFailedImageUrls(new Set());
+    setReferenceFailed(false);
+    setWebPhotoReady(false);
     msgRef.current = 0;
     setMsgIndex(0);
     setRetryAttempt((attempt) => attempt + 1);
@@ -194,7 +203,56 @@ function PhotoRenderer({ searchQuery, imageCount, caption, description }: PhotoR
     });
   }, []);
 
+  // Show a known, attributed reference immediately. Web candidates still go
+  // through the same proxy, thumbnail upgrades and replacement queue.
+  const photo = referenceFailed ? null : matchReferencePhoto(query);
+  const library = photo ? (
+    <figure className="flex flex-col items-center gap-2">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={photo.src}
+        alt={photo.label}
+        className="max-h-[36vh] max-w-full rounded-xl object-contain"
+        onError={() => setReferenceFailed(true)}
+      />
+      <figcaption className="text-text-secondary text-center text-xs leading-relaxed">
+        <span className="text-text-primary block font-medium">{photo.label}</span>
+        <a
+          href={photo.source}
+          title={photo.title}
+          target="_blank"
+          rel="noreferrer"
+          className="hover:text-accent underline underline-offset-2"
+        >
+          {photo.author} / Wikimedia Commons
+        </a>
+        {' · '}
+        {photo.licenseUrl ? (
+          <a
+            href={photo.licenseUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="hover:text-accent underline underline-offset-2"
+          >
+            {photo.license}
+          </a>
+        ) : (
+          photo.license
+        )}
+      </figcaption>
+    </figure>
+  ) : null;
+
   if (state === 'loading') {
+    if (library)
+      return (
+        <div className="w-full">
+          {library}
+          <p role="status" className="text-text-muted mt-1 text-center text-xs">
+            Checking for web photos…
+          </p>
+        </div>
+      );
     return (
       <div
         role="status"
@@ -222,17 +280,17 @@ function PhotoRenderer({ searchQuery, imageCount, caption, description }: PhotoR
   const visibleImages = selectUsableImageCandidates(images, failedImageUrls, count);
 
   if (state === 'empty' || state === 'unavailable' || visibleImages.length === 0) {
-    // Smart fallback: if a matching built-in diagram exists, show that instead of an error
+    // Only trusted, bundled files use local URLs. All provider images still
+    // pass through the server's URL, DNS and content checks.
     const diagramType = matchImageFallbackDiagram(query);
-    if (diagramType) {
+    if (photo || diagramType) {
       return (
         <div className="w-full">
-          <p className="text-text-muted mb-2 text-center text-[11px]">
-            {state === 'empty'
-              ? 'No reliable photo found — showing a built-in reference.'
-              : 'Photos are temporarily unavailable — showing a built-in reference.'}
+          <p role="status" className="text-text-muted mb-2 text-center text-xs">
+            {state === 'empty' ? 'No reliable web match.' : 'Web photos unavailable.'}{' '}
+            {photo ? 'Showing a library photo.' : 'Showing a built-in diagram.'}
           </p>
-          <DiagramRenderer type={diagramType} />
+          {photo ? library : diagramType ? <DiagramRenderer type={diagramType} /> : null}
           <div className="mt-2 text-center">
             <button
               type="button"
@@ -265,15 +323,25 @@ function PhotoRenderer({ searchQuery, imageCount, caption, description }: PhotoR
     );
   }
 
+  const preview = !!library && !webPhotoReady;
   return (
-    <div className="w-full">
-      {state === 'possible' && (
+    <div className="relative w-full">
+      {preview && (
+        <>
+          {library}
+          <p role="status" className="text-text-muted mt-1 text-center text-xs">
+            Checking for web photos…
+          </p>
+        </>
+      )}
+      {!preview && state === 'possible' && (
         <p role="status" className="text-warning mb-2 text-center text-[11px]">
           Possible matches — verify the component markings before relying on these images.
         </p>
       )}
       <div
-        className={`grid w-full gap-2 ${visibleImages.length > 1 ? 'sm:grid-cols-2' : 'grid-cols-1'}`}
+        aria-hidden={preview || undefined}
+        className={`${preview ? 'pointer-events-none absolute inset-0 opacity-0' : ''} grid w-full gap-2 ${visibleImages.length > 1 ? 'sm:grid-cols-2' : 'grid-cols-1'}`}
       >
         {visibleImages.map((item, idx) => (
           <PhotoTile
@@ -283,6 +351,7 @@ function PhotoRenderer({ searchQuery, imageCount, caption, description }: PhotoR
             alt={`${caption} ${idx + 1}`}
             attribution={item.attribution}
             priority={idx === 0}
+            onReady={() => setWebPhotoReady(true)}
             onExhausted={handleImageExhausted}
           />
         ))}
@@ -297,6 +366,7 @@ function PhotoTile({
   alt,
   attribution,
   priority,
+  onReady,
   onExhausted,
 }: {
   url: string;
@@ -304,6 +374,7 @@ function PhotoTile({
   alt: string;
   attribution?: string | null;
   priority: boolean;
+  onReady: () => void;
   onExhausted: (url: string) => void;
 }) {
   const candidateSources = getImageSourceCandidates(url, thumbnail);
@@ -387,6 +458,7 @@ function PhotoTile({
             return;
           }
           setLoaded(true);
+          onReady();
           if (thumbnail && src === thumbnail) thumbnailLoadedRef.current = true;
         }}
         onError={advanceToNextSource}

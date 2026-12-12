@@ -1,3 +1,4 @@
+import { maybeBuildLedResistorFallback } from '@/lib/ai/led';
 import {
   OPENAI_CHAT_MAX_TOKENS,
   OPENAI_CHAT_MODEL,
@@ -439,18 +440,21 @@ const PHOTO_QUERY_FILLERS =
 const LOW_SIGNAL_PHOTO_QUERY =
   /^(?:it|this|that|one|ones|them|other|another|more|same|thing|things|stuff)$/i;
 
-const PHOTO_SUBJECT_QUERIES: Array<[RegExp, string]> = [
+const PHOTO_SUBJECT_QUERIES: Array<[RegExp, string, string]> = [
   [
     /\b(esp32 and sensor prototyping station|esp32 sensor prototyping station|sensor prototyping station|prototyping station)\b/i,
     'esp32 breadboard jumper wires oscilloscope',
+    'ESP32 prototyping setup',
   ],
   [
     /\b(structured media panels?|network closets?|low-voltage wiring panels?|patch panels?)\b/i,
     'patch panel poe switch cable labels service loops',
+    'Network rack and patch panel',
   ],
   [
     /\b(electronics workbench|electronics bench|soldering station|bench power supply|oscilloscope|component drawers)\b/i,
     'pegboard oscilloscope soldering station component drawers',
+    'Electronics workbench',
   ],
 ];
 
@@ -950,7 +954,9 @@ function maybeBuildPhotoFallback(
 
   const searchQuery = derivePhotoQueryFromContext(source, historyMessages);
   if (!searchQuery) return null;
-  const caption = `Photo of ${searchQuery}`;
+  const subject =
+    PHOTO_SUBJECT_QUERIES.find(([, query]) => query === searchQuery)?.[2] ?? searchQuery;
+  const caption = `Photo of ${subject}`;
   const description = derivePhotoReferenceDescription(source);
 
   return {
@@ -977,9 +983,7 @@ function maybeBuildPhotoFallback(
         ? {
             spokenSummary: asksForPlanWithPhotos(source)
               ? 'Plan separate soldering, ESP32, repair, and battery-test zones, with fume extraction, current limiting, fusing, and fire-safe battery handling.'
-              : requestedImageCount > 1
-                ? `Showing ${requestedImageCount} images for ${searchQuery}.`
-                : `Showing an image for ${searchQuery}.`,
+              : `Here’s the visual reference for ${subject}.`,
           }
         : null,
   };
@@ -1000,105 +1004,6 @@ export function isPhotoRequest(source: string): boolean {
     !requestsInstructionsOutsideScene;
 
   return !NOT_PHOTO_HINTS.test(source) || explicitlyRequestsMedia || requestsRealTechnicalScene;
-}
-
-const LED_FORWARD_VOLTAGE_BY_COLOR: Array<[RegExp, { label: string; voltage: number }]> = [
-  [/\bred\b/i, { label: 'Red LED', voltage: 2 }],
-  [/\b(?:green|yellow|amber|orange)\b/i, { label: 'Green/yellow LED', voltage: 2.2 }],
-  [/\b(?:blue|white|cool white|warm white)\b/i, { label: 'Blue/white LED', voltage: 3.2 }],
-  [/\bir\b|\binfrared\b/i, { label: 'IR LED', voltage: 1.3 }],
-];
-
-const STANDARD_RESISTORS = [
-  10, 12, 15, 18, 22, 27, 33, 39, 47, 56, 68, 82, 100, 120, 150, 180, 220, 270, 330, 390, 470, 560,
-  680, 820, 1000, 1200, 1500, 1800, 2200, 2700, 3300, 3900, 4700, 5600, 6800, 8200, 10000,
-];
-
-function formatOhms(value: number): string {
-  if (value >= 1000) return `${Number((value / 1000).toFixed(1))} kΩ`;
-  return `${Math.round(value)} Ω`;
-}
-
-function parseSupplyVoltage(source: string): number | null {
-  const match = source.match(/\b(\d+(?:\.\d+)?)\s*v(?:olts?)?\b/i);
-  if (!match?.[1]) return null;
-  const voltage = Number(match[1]);
-  return Number.isFinite(voltage) && voltage > 0 ? voltage : null;
-}
-
-function parseLedCurrentMa(source: string): number {
-  const match = source.match(/\b(\d+(?:\.\d+)?)\s*mA\b/i);
-  if (!match?.[1]) return 20;
-  const current = Number(match[1]);
-  return Number.isFinite(current) && current > 0 ? current : 20;
-}
-
-function deriveLedForwardVoltage(source: string): { label: string; voltage: number } {
-  for (const [pattern, value] of LED_FORWARD_VOLTAGE_BY_COLOR) {
-    if (pattern.test(source)) return value;
-  }
-  return { label: 'Typical indicator LED', voltage: 2 };
-}
-
-function nearestHigherStandardResistor(ohms: number): number {
-  return STANDARD_RESISTORS.find((value) => value >= ohms) ?? Math.ceil(ohms);
-}
-
-export function maybeBuildLedResistorFallback(
-  source: string | undefined,
-  inputMode: 'text' | 'voice'
-): StructuredResponse | null {
-  const value = source || '';
-  if (!/\bled\b/i.test(value) || !/\b(resistors?|ohms?|current limit)\b/i.test(value)) {
-    return null;
-  }
-
-  const supplyVoltage = parseSupplyVoltage(value);
-  if (!supplyVoltage) return null;
-
-  const led = deriveLedForwardVoltage(value);
-  if (supplyVoltage <= led.voltage) return null;
-
-  const currentMa = parseLedCurrentMa(value);
-  const currentA = currentMa / 1000;
-  const idealOhms = (supplyVoltage - led.voltage) / currentA;
-  const standardOhms = nearestHigherStandardResistor(idealOhms);
-  const powerWatts = (supplyVoltage - led.voltage) * currentA;
-
-  return {
-    intent: 'led_resistor_calculation',
-    mode: 'ui',
-    ui: {
-      type: 'card',
-      component: 'calculationCard',
-      data: {
-        title: 'LED resistor',
-        formula: 'R = (Vsupply - Vf) / I',
-        inputs: [
-          { label: 'Supply', value: `${supplyVoltage} V` },
-          { label: 'LED forward voltage', value: `${led.voltage} V (${led.label})` },
-          { label: 'Target current', value: `${currentMa} mA` },
-          { label: 'Calculated resistance', value: formatOhms(idealOhms) },
-        ],
-        result: {
-          label: 'Recommended resistor',
-          value: formatOhms(standardOhms),
-          note: `Use at least a 1/4 W resistor; estimated resistor power is ${powerWatts.toFixed(2)} W. Pick the next higher value if you want it dimmer or safer.`,
-        },
-      },
-    },
-    text: null,
-    behavior: {
-      animation: 'slideUp',
-      state: 'open',
-    },
-    voice:
-      inputMode === 'voice'
-        ? {
-            spokenSummary: `Use about ${formatOhms(standardOhms)} in series with the LED.`,
-          }
-        : null,
-  };
 }
 
 export function maybeBuildMainsSafetyFallback(
@@ -1322,15 +1227,15 @@ export async function POST(req: Request) {
   );
 
   const diagnostics = createAutoresearchDiagnostics();
-  const ledResistorResponse = maybeBuildLedResistorFallback(requestSource, inputMode);
-  if (ledResistorResponse) {
-    const augmented = augmentSafetyGuidance(ledResistorResponse, requestSource);
-    return jsonResponse(withAutoresearchDiagnostics(augmented, diagnostics, 'none'));
-  }
-
   const mainsSafetyResponse = maybeBuildMainsSafetyFallback(requestSource, inputMode);
   if (mainsSafetyResponse) {
     const augmented = augmentSafetyGuidance(mainsSafetyResponse, requestSource);
+    return jsonResponse(withAutoresearchDiagnostics(augmented, diagnostics, 'none'));
+  }
+
+  const ledResistorResponse = maybeBuildLedResistorFallback(requestSource, inputMode);
+  if (ledResistorResponse) {
+    const augmented = augmentSafetyGuidance(ledResistorResponse, requestSource);
     return jsonResponse(withAutoresearchDiagnostics(augmented, diagnostics, 'none'));
   }
 

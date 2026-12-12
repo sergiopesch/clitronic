@@ -1,10 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  maybeBuildLedResistorFallback,
-  maybeBuildMainsSafetyFallback,
-  sanitizeVisibleResponse,
-} from '@/app/api/chat/route';
+import { maybeBuildLedResistorFallback } from '@/lib/ai/led';
+import { maybeBuildMainsSafetyFallback, sanitizeVisibleResponse } from '@/app/api/chat/route';
 import { parseAndNormalizeResponse } from '@/app/api/chat/response-normalizer';
 import { validateStructuredResponse } from '@/lib/ai/response-contract';
 import { detectInjection } from '@/app/api/chat/security';

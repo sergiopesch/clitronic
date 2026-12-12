@@ -1,5 +1,5 @@
-import { HomeClient } from './home-client';
+import { ConversationShell } from '@/components/console/conversation-shell';
 
 export default function Home() {
-  return <HomeClient />;
+  return <ConversationShell />;
 }

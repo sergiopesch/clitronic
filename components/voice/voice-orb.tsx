@@ -1,132 +1,81 @@
 'use client';
 
-import type { VoiceState } from '@/hooks/useVoiceInteraction';
+import { memo, useId } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 
-interface VoiceOrbProps {
-  state: VoiceState;
-  inputLevel?: number;
-  outputLevel?: number;
+// Each strand leaves the edge of the orb at the same height. Three families
+// of curves move independently, with the audio level scaling the whole wave.
+function strands(count: number, bend: number, tilt: number) {
+  return Array.from({ length: count }, (_, index) => {
+    const t = (index * 2) / (count - 1) - 1;
+    const h = Math.round(bend * t);
+    const apex = h + tilt;
+    const tail = -h - tilt * 1.8;
+    const crest = 250 + Math.round(tilt * 0.72 + t * 15);
+    const path = `M0 0 C103 0 114 ${apex} ${crest} ${apex} S${455 + tilt} ${tail} 620 ${tail}`;
+    return <path key={index} d={path} opacity={0.94 - Math.abs(t) * 0.35} />;
+  });
 }
 
-const LABELS: Record<VoiceState, string> = {
-  idle: 'Idle',
-  requesting_mic: 'Requesting mic',
-  connecting_realtime: 'Connecting',
-  listening: 'Listening',
-  capturing: 'Capturing',
-  transcribing: 'Transcribing',
-  processing: 'Processing',
-  speaking: 'Speaking',
-  error: 'Error',
-};
+const ribbons = [strands(15, 131, 0), strands(14, 56, -19), strands(11, 12, 54)];
 
-export function VoiceOrb({ state, inputLevel = 0, outputLevel = 0 }: VoiceOrbProps) {
-  const isActive =
-    state === 'listening' ||
-    state === 'capturing' ||
-    state === 'transcribing' ||
-    state === 'processing' ||
-    state === 'speaking';
-  const isSpeaking = state === 'speaking';
-  const isListening = state === 'listening' || state === 'capturing';
-  const isError = state === 'error';
-  const activeLevel = isSpeaking
-    ? outputLevel
-    : isListening
-      ? inputLevel
-      : Math.max(inputLevel, outputLevel);
-  const reactiveScale = 1 + activeLevel * 0.11;
-  const glowOpacity = isError ? 1 : isActive ? 0.45 + activeLevel * 0.45 : 0;
-  const ringOpacity = 0.18 + activeLevel * 0.36;
-  const bar1 = 6 + Math.round(activeLevel * 10);
-  const bar2 = 9 + Math.round(activeLevel * 14);
-  const bar3 = 6 + Math.round(activeLevel * 10);
-
+const Signal = memo(function Signal({ right }: { right: boolean }) {
+  const id = useId();
   return (
-    <div className="flex flex-col items-center gap-3">
-      <div className="relative h-16 w-16">
-        {(isListening || isSpeaking) && (
-          <>
-            <span
-              className={`border-accent/35 absolute inset-0 rounded-full border ${
-                isListening ? 'animate-ping opacity-35' : 'animate-ping opacity-25'
-              }`}
-              style={{
-                animationDuration: isListening ? '1.8s' : '1.4s',
-                opacity: ringOpacity,
-                transform: `scale(${1 + activeLevel * 0.05})`,
-              }}
-            />
-            <span
-              className={`border-accent/20 absolute inset-0 rounded-full border ${
-                isListening ? 'animate-ping opacity-20' : 'animate-ping opacity-15'
-              }`}
-              style={{
-                animationDuration: isListening ? '2.6s' : '2s',
-                animationDelay: '280ms',
-                opacity: ringOpacity * 0.75,
-                transform: `scale(${1 + activeLevel * 0.08})`,
-              }}
-            />
-          </>
-        )}
-        <div
-          className={`absolute inset-0 rounded-full blur-xl transition-opacity duration-200 ${
-            isError
-              ? 'bg-error/40 opacity-100'
-              : isActive
-                ? 'bg-accent/35 opacity-100'
-                : 'opacity-0'
-          }`}
-          style={!isError ? { opacity: glowOpacity } : undefined}
-        />
-        <div
-          className="border-border bg-surface-1 relative flex h-full w-full items-center justify-center rounded-full border transition-transform duration-150"
-          style={{ transform: `scale(${reactiveScale})` }}
-        >
-          {isListening ? (
-            <div className="flex items-end gap-[2px]">
-              <span
-                className="bg-accent/90 inline-block w-[2px] rounded-full"
-                style={{
-                  height: `${bar1}px`,
-                  animation: 'thinking-dots 1s ease-in-out infinite',
-                  animationDelay: '0ms',
-                }}
-              />
-              <span
-                className="bg-accent inline-block w-[2px] rounded-full"
-                style={{
-                  height: `${bar2}px`,
-                  animation: 'thinking-dots 1s ease-in-out infinite',
-                  animationDelay: '140ms',
-                }}
-              />
-              <span
-                className="bg-accent/90 inline-block w-[2px] rounded-full"
-                style={{
-                  height: `${bar3}px`,
-                  animation: 'thinking-dots 1s ease-in-out infinite',
-                  animationDelay: '280ms',
-                }}
-              />
-            </div>
-          ) : (
-            <div
-              className={`h-3 w-3 rounded-full ${
-                isError
-                  ? 'bg-error'
-                  : isSpeaking
-                    ? 'bg-success'
-                    : isActive
-                      ? 'bg-accent'
-                      : 'bg-text-muted/40'
-              } ${isActive ? 'animate-pulse' : ''}`}
-            />
-          )}
-        </div>
+    <svg
+      aria-hidden="true"
+      className={right ? 'signal signal-right' : 'signal signal-left'}
+      viewBox="0 -180 600 360"
+      preserveAspectRatio="none"
+      fill="none"
+    >
+      <defs>
+        <linearGradient id={id} x1="0%" x2="100%">
+          <stop stopColor={right ? '#aaffff' : '#8beaff'} />
+          <stop offset=".15" stopColor={right ? '#00ffff' : '#00c8ff'} />
+          <stop offset=".63" stopColor={right ? '#00d4f9' : '#009aff'} />
+          <stop offset="1" stopColor="#0077e6" stopOpacity=".32" />
+        </linearGradient>
+      </defs>
+      <g stroke={`url(#${id})`} strokeLinecap="round">
+        <g strokeDasharray="0.55 5.4" strokeWidth="1.25">
+          {ribbons[0]}
+        </g>
+        <g strokeDasharray="0.65 2.4" strokeWidth="0.8">
+          {ribbons[1]}
+        </g>
+        <g strokeWidth="0.78">{ribbons[2]}</g>
+      </g>
+    </svg>
+  );
+});
+
+interface VoiceOrbProps {
+  label: string;
+  status?: string;
+  level?: number;
+  active?: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}
+
+export function VoiceOrb({ label, status, level = 0, active, onClick, children }: VoiceOrbProps) {
+  const style = { '--level': Math.min(Math.max(level, 0), 1) } as CSSProperties;
+  return (
+    <div className="voice-focus" data-active={active || undefined} style={style}>
+      <div className="signal-field" aria-hidden="true">
+        <Signal right={false} />
+        <Signal right />
       </div>
-      <span className="text-text-muted text-xs">{LABELS[state]}</span>
+      <button className="voice-trigger" aria-label={label} onClick={onClick} type="button">
+        <span className="orb-ripples" aria-hidden="true">
+          <span className="orb-sphere" />
+          {children}
+        </span>
+        <span className="voice-prompt" role="status">
+          {status ?? label}
+        </span>
+      </button>
     </div>
   );
 }

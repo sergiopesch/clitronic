@@ -1,5 +1,7 @@
 'use client';
 
+import { redLedCircuit } from '@/lib/ui/led-circuit';
+import { LedCircuit } from './led-circuit';
 import { CardHeader } from './card-layout';
 import { CopyButton } from './copy-button';
 import { extractSafetyNotes, SafetyCallout } from './safety-callout';
@@ -16,9 +18,39 @@ export function CalculationCard({ data }: { data: CalculationCardData }) {
     data.result.note,
   ]);
 
+  const led = redLedCircuit(data);
+  if (led) {
+    return (
+      <div className="live-led">
+        <h2>
+          {data.title} · <strong>{data.result.value}</strong>
+        </h2>
+        <LedCircuit {...led} />
+        {data.result.note && <p>{data.result.note}</p>}
+        <SafetyCallout notes={safetyNotes.filter((note) => note !== data.result.note)} />
+        <details>
+          <summary>Calculation details</summary>
+          <div className="flex items-center justify-between gap-3">
+            <code>{data.formula}</code>
+            <CopyButton text={data.formula} label="Copy formula" />
+          </div>
+          <dl>
+            {data.inputs.map((input) => (
+              <div key={input.label} className="flex justify-between gap-3">
+                <dt>{input.label}</dt>
+                <dd>{input.value}</dd>
+              </div>
+            ))}
+          </dl>
+          <CopyButton text={resultText} label="Copy result" />
+        </details>
+      </div>
+    );
+  }
   return (
     <div className="border-border bg-surface-1/80 overflow-hidden rounded-2xl border backdrop-blur-sm">
       <CardHeader
+        className="[&>div]:flex-row [&>div]:items-center"
         eyebrow="Calculation"
         title={data.title}
         action={<CopyButton text={data.formula} label="Copy formula" />}
@@ -29,7 +61,7 @@ export function CalculationCard({ data }: { data: CalculationCardData }) {
         </div>
       </div>
 
-      <div className="bg-border grid gap-px sm:grid-cols-2">
+      <div className="bg-border grid grid-cols-2 gap-px">
         {(data.inputs ?? []).map((input, i) => (
           <div
             key={input.label}

@@ -1,260 +1,153 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
-import { serializeStructuredResponseContext } from '@/lib/ai/conversation-context';
-import { DAILY_LIMIT_DEFAULT, DAILY_LIMIT_MESSAGE } from '@/lib/ai/rate-limit';
-import { decodeStructuredResponse } from '@/lib/ai/response-contract';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { DAILY_LIMIT_RESPONSE, MAX_CONTENT_LENGTH } from '@/app/api/chat/constants';
+import type { ChatMessage, TranscriptMeta } from '@/app/api/chat/types';
+import { DAILY_LIMIT_DEFAULT } from '@/lib/ai/rate-limit';
 import type { StructuredResponse } from '@/lib/ai/response-schema';
-import { isActiveRequest } from './conversation-request-state';
-
-export type ConversationEntry = {
-  role: 'user' | 'assistant';
-  content: string;
-  structured?: StructuredResponse;
-};
+import {
+  appendTurn,
+  dailyUsage,
+  isActiveRequest,
+  requestVoiceAnswer,
+  type Usage,
+} from './conversation-request-state';
 
 type SubmitInput = {
   text: string;
-  inputMode?: 'text' | 'voice';
-  transcriptMeta?: {
-    raw?: string;
-    cleaned?: string;
-  };
+  inputMode: 'voice';
+  transcriptMeta?: TranscriptMeta;
 };
 
 const RATE_LIMIT_KEY =
   process.env.NODE_ENV === 'development' ? 'clitronic_daily_dev' : 'clitronic_daily';
 
-function buildDailyLimitResponse(): StructuredResponse {
-  return {
-    intent: 'rate_limit',
-    mode: 'text',
-    ui: null,
-    text: DAILY_LIMIT_MESSAGE,
-    behavior: null,
-    voice: null,
-  };
-}
-
-function getDailyUsage(): { count: number; date: string } {
-  if (typeof window === 'undefined') {
-    return { count: 0, date: new Date().toDateString() };
-  }
+function readUsage(previous: Usage | null) {
+  let raw = null;
   try {
-    const raw = localStorage.getItem(RATE_LIMIT_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as { count: number; date: string };
-      if (parsed.date === new Date().toDateString()) return parsed;
-    }
+    raw = localStorage.getItem(RATE_LIMIT_KEY);
   } catch {
-    // Ignore malformed or unavailable browser storage and use the safe default.
+    // The session counter still works when browser storage is unavailable.
   }
-  return { count: 0, date: new Date().toDateString() };
-}
-
-function incrementDailyUsage(): number {
-  const usage = getDailyUsage();
-  usage.count++;
-  if (typeof window === 'undefined') return usage.count;
-  try {
-    localStorage.setItem(RATE_LIMIT_KEY, JSON.stringify(usage));
-  } catch {
-    // A storage failure must not block the current conversation.
-  }
-  return usage.count;
-}
-
-function clearDailyUsage(): void {
-  if (typeof window === 'undefined') return;
-  try {
-    localStorage.removeItem(RATE_LIMIT_KEY);
-  } catch {
-    // Clearing optional browser storage is best-effort.
-  }
+  return dailyUsage(raw, previous, new Date().toDateString());
 }
 
 export function useConversationState() {
-  const [history, setHistory] = useState<ConversationEntry[]>([]);
-  const [currentResponse, setCurrentResponse] = useState<StructuredResponse | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const [displayedResponse, setDisplayedResponse] = useState<StructuredResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [responseKey, setResponseKey] = useState(0);
-  const [displayedAssistantIndex, setDisplayedAssistantIndex] = useState<number | null>(null);
-  const [isDailyLimitReached, setIsDailyLimitReached] = useState(
-    () => getDailyUsage().count >= DAILY_LIMIT_DEFAULT
-  );
-  const abortControllerRef = useRef<AbortController | null>(null);
+  const contextRef = useRef<ChatMessage[]>([]);
+  const usageRef = useRef<Usage | null>(null);
+  const activeRef = useRef<AbortController | null>(null);
 
-  const showDailyLimitResponse = useCallback(() => {
-    const limitResponse = buildDailyLimitResponse();
+  useEffect(
+    () => () => {
+      activeRef.current?.abort();
+      activeRef.current = null;
+    },
+    []
+  );
+
+  const showResponse = useCallback((response: StructuredResponse) => {
     setError(null);
-    setCurrentResponse(limitResponse);
-    setDisplayedAssistantIndex(null);
-    setResponseKey((k) => k + 1);
-    setIsDailyLimitReached(true);
-    return limitResponse;
+    setDisplayedResponse(response);
+    setResponseKey((key) => key + 1);
   }, []);
 
   const guardDailyLimit = useCallback(() => {
-    const usage = getDailyUsage();
-    if (isDailyLimitReached || usage.count >= DAILY_LIMIT_DEFAULT) {
-      showDailyLimitResponse();
-      return false;
-    }
-    return true;
-  }, [isDailyLimitReached, showDailyLimitResponse]);
+    usageRef.current = readUsage(usageRef.current);
+    if (usageRef.current.count < DAILY_LIMIT_DEFAULT) return true;
+    showResponse(DAILY_LIMIT_RESPONSE);
+    return false;
+  }, [showResponse]);
+
+  const clearDisplayedResponse = useCallback(() => {
+    setDisplayedResponse(null);
+    setError(null);
+  }, []);
 
   const submit = useCallback(
     async ({
       text,
-      inputMode = 'text',
+      inputMode,
       transcriptMeta,
     }: SubmitInput): Promise<StructuredResponse | null> => {
-      const trimmedText = text.trim();
-      if (!trimmedText || abortControllerRef.current) return null;
-
-      const usage = getDailyUsage();
-      if (isDailyLimitReached || usage.count >= DAILY_LIMIT_DEFAULT) {
-        return showDailyLimitResponse();
+      const question = text.trim();
+      if (!question || activeRef.current) return null;
+      if (!guardDailyLimit()) return DAILY_LIMIT_RESPONSE;
+      if (question.length > MAX_CONTENT_LENGTH) {
+        setError('Please ask a shorter question.');
+        return null;
       }
-
-      const messages = [
-        ...history.map((entry) => ({
-          role: entry.role,
-          content:
-            entry.role === 'assistant' && entry.structured
-              ? serializeStructuredResponseContext(entry.structured)
-              : entry.content,
-        })),
-        { role: 'user' as const, content: trimmedText },
-      ];
 
       const controller = new AbortController();
-      abortControllerRef.current = controller;
-      setError(null);
-      setCurrentResponse(null);
-      setDisplayedAssistantIndex(null);
-      setIsLoading(true);
+      activeRef.current = controller;
+      clearDisplayedResponse();
 
       try {
-        const res = await fetch('/api/chat', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            messages,
+        const structured = await requestVoiceAnswer(
+          {
+            messages: [...contextRef.current, { role: 'user', content: question }],
             inputMode,
             transcriptMeta,
-          }),
-          signal: controller.signal,
-        });
-        if (!isActiveRequest(abortControllerRef.current, controller)) return null;
-
-        if (!res.ok) {
-          const payload = (await res.json()) as { error?: string };
-          if (!isActiveRequest(abortControllerRef.current, controller)) return null;
-          throw new Error(payload.error ?? 'Request failed.');
-        }
-
-        const payload: unknown = await res.json().catch(() => null);
-        if (!isActiveRequest(abortControllerRef.current, controller)) return null;
-        const structured = decodeStructuredResponse(payload);
-        if (!isActiveRequest(abortControllerRef.current, controller)) return null;
+          },
+          controller
+        );
+        if (!isActiveRequest(activeRef.current, controller)) return null;
+        const today = readUsage(usageRef.current);
         if (structured.intent === 'rate_limit') {
-          setCurrentResponse(structured);
-          setDisplayedAssistantIndex(null);
-          setResponseKey((k) => k + 1);
-          setIsDailyLimitReached(true);
-          return structured;
+          usageRef.current = { date: today.date, count: DAILY_LIMIT_DEFAULT };
+        } else {
+          contextRef.current = appendTurn(contextRef.current, question, structured);
+          usageRef.current = { date: today.date, count: today.count + 1 };
+          try {
+            localStorage.setItem(RATE_LIMIT_KEY, JSON.stringify(usageRef.current));
+          } catch {
+            // The server enforces its own limits independently.
+          }
         }
-
-        const nextCount = incrementDailyUsage();
-        setIsDailyLimitReached(nextCount >= DAILY_LIMIT_DEFAULT);
-        setCurrentResponse(structured);
-        setDisplayedAssistantIndex(history.length + 1);
-        setResponseKey((k) => k + 1);
-        setHistory((prev) => [
-          ...prev,
-          { role: 'user', content: trimmedText },
-          { role: 'assistant', content: structured.text ?? '', structured },
-        ]);
-
+        showResponse(structured);
         return structured;
       } catch (err) {
-        if (
-          (err instanceof Error && err.name === 'AbortError') ||
-          !isActiveRequest(abortControllerRef.current, controller)
-        ) {
-          return null;
-        }
-        setError(err instanceof Error ? err.message : 'Something went wrong.');
+        // Only the active request may report a failure, including its own timeout.
+        if (activeRef.current !== controller) return null;
+        setError(err instanceof Error ? err.message : 'Could not get an answer. Please try again.');
         return null;
       } finally {
-        if (abortControllerRef.current === controller) {
-          abortControllerRef.current = null;
-          setIsLoading(false);
-        }
+        if (activeRef.current === controller) activeRef.current = null;
       }
     },
-    [history, isDailyLimitReached, showDailyLimitResponse]
+    [clearDisplayedResponse, guardDailyLimit, showResponse]
   );
 
   const cancelActiveRequest = useCallback(() => {
-    abortControllerRef.current?.abort();
-    abortControllerRef.current = null;
-    setIsLoading(false);
+    activeRef.current?.abort();
+    activeRef.current = null;
     setError(null);
   }, []);
 
-  const clearDisplayedResponse = useCallback(() => {
-    setCurrentResponse(null);
-    setDisplayedAssistantIndex(null);
-    setError(null);
-  }, []);
-
-  const showHistoryResponse = useCallback(
-    (historyIndex: number) => {
-      const entry = history[historyIndex];
-      if (entry?.role !== 'assistant' || !entry.structured) return false;
-
-      setError(null);
-      setCurrentResponse(entry.structured);
-      setDisplayedAssistantIndex(historyIndex);
-      setResponseKey((k) => k + 1);
-      return true;
-    },
-    [history]
-  );
-
-  const resetDailyUsage = useCallback(() => {
-    clearDailyUsage();
-    setIsDailyLimitReached(false);
+  const startFromExample = useCallback((description: string) => {
+    contextRef.current = [
+      { role: 'user', content: 'Which circuit is in this example?' },
+      { role: 'assistant', content: description },
+    ];
   }, []);
 
   const reset = useCallback(() => {
-    abortControllerRef.current?.abort();
-    abortControllerRef.current = null;
-    setHistory([]);
-    setCurrentResponse(null);
-    setDisplayedAssistantIndex(null);
-    setError(null);
-    setIsLoading(false);
-  }, []);
+    cancelActiveRequest();
+    contextRef.current = [];
+    setDisplayedResponse(null);
+  }, [cancelActiveRequest]);
 
   return {
-    isLoading,
     error,
-    history,
     responseKey,
-    isDailyLimitReached,
-    displayedResponse: currentResponse,
-    displayedAssistantIndex,
+    displayedResponse,
     guardDailyLimit,
-    showDailyLimitResponse,
-    resetDailyUsage,
     cancelActiveRequest,
     clearDisplayedResponse,
-    showHistoryResponse,
     submit,
+    startFromExample,
     reset,
   };
 }

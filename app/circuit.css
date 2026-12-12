@@ -1,0 +1,263 @@
+.circuit {
+  width: min(100%, 150svh, 108rem);
+  container-type: inline-size;
+  margin-inline: auto;
+  text-align: center;
+  color: #f6fbff;
+  font-family: ui-monospace, 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+}
+.circuit-parts {
+  --positive: 17.4%;
+  --resistor: 39.6%;
+  --led: 65%;
+  --negative: 82.6%;
+  --part-y: 12cqw;
+  --label-y: 15.4cqw;
+  --terminal: 3.4cqw;
+  --lead: 1.75cqw;
+  position: relative;
+  height: 19.5cqw;
+}
+.circuit-parts::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, #00728f 0.75px, transparent 1.3px) center / 1.85cqw 1.85cqw;
+  mask-image: radial-gradient(ellipse 57% 78%, #000, #0009 64%, transparent);
+}
+.circuit-trace {
+  position: absolute;
+  inset: var(--part-y) 0 auto;
+  height: 2.8cqw;
+  transform: translateY(-50%);
+  color: #24faff;
+  background: linear-gradient(currentColor, currentColor) center / 100% max(2px, 0.19cqw) no-repeat;
+  filter: drop-shadow(0 0 0.41cqw #00d9ff);
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black 14% calc(var(--led) - var(--lead)),
+    transparent calc(var(--led) - var(--lead)) calc(var(--led) + var(--lead)),
+    black calc(var(--led) + var(--lead)) 86%,
+    transparent
+  );
+}
+.circuit[data-powered='true'] .circuit-trace::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+      circle,
+      white 0.1cqw,
+      cyan 0.24cqw,
+      #00e5ff36 0.48cqw,
+      transparent 0.8cqw
+    )
+    center left / 4cqw 100%;
+  clip-path: inset(0 calc(100% - var(--negative)) 0 var(--positive));
+  animation: current var(--period) linear infinite;
+}
+.circuit[data-paused='true'] .circuit-trace::after {
+  animation-play-state: paused;
+}
+@keyframes current {
+  to {
+    background-position-x: 4cqw;
+  }
+}
+.circuit-terminal {
+  position: absolute;
+  top: var(--part-y);
+  transform: translate(-50%, -50%);
+  width: var(--terminal);
+  aspect-ratio: 1;
+  border: max(1.5px, 0.22cqw) solid #0ceaf8;
+  border-radius: 50%;
+  background: #01090e;
+  box-shadow: 0 0 1.5cqw #00dcff44;
+  display: grid;
+  place-items: center;
+}
+.circuit-terminal::before,
+.circuit-terminal.positive::after {
+  content: '';
+  width: 56%;
+  height: max(1.5px, 0.23cqw);
+  grid-area: 1/1;
+  background: #78fdff;
+  border-radius: 10px;
+  box-shadow: 0 0 0.4cqw #00c4ec;
+}
+.circuit-terminal.positive::after {
+  rotate: 90deg;
+}
+.positive,
+.part-labels span:first-child {
+  left: var(--positive);
+}
+.negative,
+.part-labels span:last-child {
+  left: var(--negative);
+}
+.resistor,
+.part-labels span:nth-child(2) {
+  left: var(--resistor);
+}
+.diode,
+.part-labels span:nth-child(3) {
+  left: var(--led);
+}
+.resistor {
+  position: absolute;
+  top: var(--part-y);
+  transform: translate(-50%, -51%);
+  isolation: isolate;
+  background: url(/resistor.webp) center / 100% 100% no-repeat;
+  width: 24.3cqw;
+  height: 13.6cqw;
+}
+.resistor i {
+  position: absolute;
+  top: 31.7%;
+  height: 38%;
+  width: 5.1%;
+  left: 31%;
+  mix-blend-mode: multiply;
+  border-radius: 10%;
+}
+.resistor i:nth-child(2) {
+  left: 41%;
+}
+.resistor i:nth-child(3) {
+  left: 51%;
+}
+.resistor i:nth-child(4) {
+  left: 63%;
+  width: 4.5%;
+}
+.resistor i::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#fff4, #fff0 30%, #fff5 36%, #fff0 47%, #0002);
+}
+.diode {
+  position: absolute;
+  top: var(--part-y);
+  transform: translate(-50%, -72%);
+  width: 14.6cqw;
+  aspect-ratio: 1;
+}
+.diode::before,
+.diode::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transition:
+    filter 0.55s ease,
+    opacity 0.55s ease;
+}
+.diode::before {
+  inset: -35%;
+  background: radial-gradient(ellipse 45% 43% at 50% 42%, #ff100e9a, #fb000e2b 55%, transparent);
+  opacity: var(--intensity);
+}
+.diode::after {
+  mask-image: linear-gradient(black 79%, transparent 92%);
+  background: url(/led.webp) center / contain no-repeat;
+  filter: brightness(calc(0.38 + var(--intensity) * 0.73))
+    drop-shadow(0 0 0.65cqw rgb(243 20 42 / calc(var(--intensity) * 0.32)));
+}
+.circuit[data-powered='false'] .resistor {
+  filter: grayscale(1) brightness(0.72);
+}
+.circuit[data-powered='false'] .circuit-trace {
+  color: #008498;
+  filter: none;
+}
+.part-labels span {
+  position: absolute;
+  top: var(--label-y);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: max(0.91rem, 1.55cqw);
+  letter-spacing: 0.04em;
+  line-height: 1.25;
+}
+.circuit figcaption {
+  font-size: max(1.24rem, 2.2cqw);
+  line-height: 1.32;
+  margin-top: 1.15cqw;
+}
+.circuit strong {
+  font-family: var(--font-sans);
+}
+@container (max-width:750px) {
+  .circuit-parts {
+    --positive: 7.8%;
+    --negative: 92%;
+    --resistor: 35%;
+    --led: 67%;
+    --part-y: 18cqw;
+    --label-y: 25cqw;
+    --terminal: 6cqw;
+    --lead: 2.85cqw;
+    height: 32cqw;
+  }
+  .circuit-parts::before {
+    background-size: 3.9cqw 3.9cqw;
+  }
+  .resistor {
+    width: 37cqw;
+    height: 20.7cqw;
+  }
+  .diode {
+    width: 24cqw;
+  }
+  .part-labels span {
+    font-size: clamp(0.7rem, 3.32cqw, 1.28rem);
+  }
+  .circuit figcaption {
+    font-size: clamp(0.88rem, 4.4cqw, 1.65rem);
+  }
+}
+.live-led {
+  text-align: center;
+  padding: 0 0.6rem 1rem;
+}
+.live-led h2 {
+  font-size: 1.32rem;
+  font-weight: 520;
+  margin-bottom: 1rem;
+}
+.live-led p {
+  color: #b9ccda;
+  line-height: 1.45;
+  font-size: 0.96rem;
+  margin: 1rem auto 0;
+  max-width: 32rem;
+}
+.live-led details {
+  margin: 1rem auto 0;
+  max-width: 26rem;
+  text-align: left;
+  line-height: 2;
+}
+.live-led summary {
+  color: #77e8ff;
+  cursor: pointer;
+  text-align: center;
+}
+.live-led dd {
+  text-align: right;
+}
+@media (prefers-reduced-motion: reduce) {
+  .circuit[data-powered='true'] .circuit-trace::after,
+  .lesson-caption > span {
+    animation: none;
+  }
+  .diode::before,
+  .diode::after {
+    transition: none;
+  }
+}
