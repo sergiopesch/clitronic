@@ -83,6 +83,9 @@ export function VoiceDock({
           <Mic />
         )}
       </VoiceOrb>
+      {voice.usingHttps && !isMuted && !canInterrupt && (
+        <span className="text-sm text-cyan-200">Sends speech to OpenAI after a pause</span>
+      )}
       {continuing && (
         <span className="text-sm text-cyan-200">
           Hands-free · listening resumes after the answer

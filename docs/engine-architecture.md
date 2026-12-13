@@ -6,7 +6,9 @@ that answer. The prerecorded example runs separately.
 ```mermaid
 flowchart LR
   Mic["Live microphone"] --> RT["WebRTC transcription"]
-  Clip["One recording"] --> Transcribe["/api/transcribe"]
+  Mic -->|WebRTC unavailable| Pauses["Local pause detection"]
+  Pauses --> Transcribe["/api/transcribe"]
+  Clip["One recording"] --> Transcribe
   RT --> Turn["Completed transcript"]
   Transcribe --> Turn
   Turn --> Command{"Local command?"}
@@ -33,6 +35,14 @@ flowchart LR
   The session uses far-field noise reduction and semantic voice activity detection.
   `hooks/useVoiceInteraction.ts` matches events by `item_id`, displays optional partial captions
   and accepts a completed transcript only once.
+- **Live HTTPS** takes over when WebRTC is missing, fails negotiation, exceeds a 6.5-second
+  setup budget or disconnects. The app closes the peer and keeps the original microphone
+  and audio context. `public/voice-frames.js` captures mono PCM. A short rolling buffer
+  preserves the start of the utterance. After 800 ms of quiet, `hooks/https-input.ts`
+  sends one WAV to `/api/transcribe`, sharing its request limits with recorded questions.
+  No unfinished WebRTC turn is resent. The same turn tracker accepts the completed transcript.
+  Mute clears buffered frames and aborts pending transcription. End or page hide also stops
+  the track. Server configuration, origin and session limit errors remain visible.
 - **Recording fallback** uses `MediaRecorder` when live voice fails. By default the browser holds
   one clip for Send recording or Discard. Opting into Hands-free allows one automatic upload
   after sustained, varying input followed by a pause. A manual stop or the 30-second limit

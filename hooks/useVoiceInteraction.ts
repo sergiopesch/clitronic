@@ -2,26 +2,19 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
-import {
-  OPENAI_REALTIME_DATA_CHANNEL_TIMEOUT_MS,
-  OPENAI_REALTIME_SDP_TIMEOUT_MS,
-  OPENAI_REALTIME_SDP_URL,
-  OPENAI_REALTIME_SESSION_TIMEOUT_MS,
-} from '@/lib/ai/openai-config';
+import { openRealtimeInput, SessionError, type VoiceInput } from './realtime-input';
+import { openHttpsInput } from './https-input';
 import { abortable, playSpeech, readNormalizedLevel, safelyCleanup } from './speech-playback';
 import type { StructuredResponse } from '@/lib/ai/response-schema';
 import { getCanonicalSpeechText } from '@/lib/ai/voice-presentation';
 import { cleanTranscriptLight } from '@/lib/ai/transcript-utils';
 import {
   canAcceptVoiceTurnEvent,
-  canReuseRealtimeConnection,
   canStartVoiceInputTurn,
   completeVoiceTurn,
   createVoiceStartAttempt,
   createVoiceTeardownSnapshot,
   createVoiceTurnTracker,
-  decodeRealtimeVoiceEvent,
-  decodeRealtimeSessionSecret,
   getVoiceMuteAction,
   invalidateVoiceTurn,
   isActiveVoiceStartAttempt,
@@ -29,7 +22,6 @@ import {
   resolveCompletedVoiceTranscript,
   shouldIgnoreVoiceStartFailure,
   startVoiceTurn,
-  trySendRealtimeEvent,
   type RealtimeVoiceEvent,
   type VoiceStartAttempt,
 } from './voice-realtime-state';
@@ -108,15 +100,6 @@ async function startupStep<T>(promise: Promise<T>, signal: AbortSignal, ms: numb
   }
 }
 
-async function postVoiceData(url: string, init: RequestInit) {
-  const response = await fetch(url, { ...init, method: 'POST' });
-  if (!response.ok) {
-    void response.body?.cancel().catch(() => {});
-    throw new Error('Voice request failed');
-  }
-  return response.text();
-}
-
 export function useVoiceInteraction({
   onFinalTranscript,
   onInterrupt,
@@ -132,8 +115,8 @@ export function useVoiceInteraction({
   const [outputLevel, setOutputLevel] = useState(0);
   const [sessionReady, setSessionReady] = useState(false);
 
-  const pcRef = useRef<RTCPeerConnection | null>(null);
-  const dataChannelRef = useRef<RTCDataChannel | null>(null);
+  const inputRef = useRef<VoiceInput | null>(null);
+  const [usingHttps, setUsingHttps] = useState(false);
   const streamRef = useRef<MediaStream | null>(null);
   const audioTrackRef = useRef<MediaStreamTrack | null>(null);
   const speechControllerRef = useRef<AbortController | null>(null);
@@ -145,7 +128,6 @@ export function useVoiceInteraction({
   const micAnalyserRef = useRef<AnalyserNode | null>(null);
   const micDataRef = useRef<Uint8Array<ArrayBuffer> | null>(null);
   const meterTimerRef = useRef<number | null>(null);
-  const disconnectTimerRef = useRef<number | null>(null);
   const smoothedInputRef = useRef(0);
   const startAttemptRef = useRef<VoiceStartAttempt | null>(null);
   const handleRealtimeEventRef = useRef<(event: RealtimeVoiceEvent) => void>(() => {});
@@ -159,7 +141,7 @@ export function useVoiceInteraction({
     hasMounted &&
     typeof window !== 'undefined' &&
     typeof navigator !== 'undefined' &&
-    typeof RTCPeerConnection !== 'undefined' &&
+    (typeof RTCPeerConnection !== 'undefined' || typeof AudioWorkletNode !== 'undefined') &&
     Boolean(navigator.mediaDevices?.getUserMedia);
 
   const getAudioContext = useCallback(() => {
@@ -285,10 +267,7 @@ export function useVoiceInteraction({
     [finishTurn, onFinalTranscript, playSpeechForTurn]
   );
 
-  const clearInputBuffer = useCallback(
-    () => trySendRealtimeEvent(dataChannelRef.current, { type: 'input_audio_buffer.clear' }),
-    []
-  );
+  const clearInputBuffer = useCallback(() => inputRef.current?.clear(), []);
 
   const setIsMuted = useCallback<Dispatch<SetStateAction<boolean>>>(
     (nextValue) => {
@@ -323,14 +302,8 @@ export function useVoiceInteraction({
         } else if (muteAction === 'go-idle') {
           setVoiceState('idle');
         }
-      } else if (
-        track &&
-        canReuseRealtimeConnection(
-          pcRef.current?.connectionState,
-          dataChannelRef.current?.readyState,
-          track.readyState
-        )
-      ) {
+      } else if (track?.readyState === 'live' && inputRef.current) {
+        clearInputBuffer();
         track.enabled = true;
         setVoiceState((prev) => (prev === 'idle' || prev === 'error' ? 'listening' : prev));
       }
@@ -495,26 +468,12 @@ export function useVoiceInteraction({
     startAttemptRef.current = null;
     clearTranscriptTimer();
     stopMeterLoop();
-    if (disconnectTimerRef.current !== null) {
-      window.clearTimeout(disconnectTimerRef.current);
-      disconnectTimerRef.current = null;
-    }
     stopSpeechPlayback();
     retireTurn(turnTrackerRef.current);
 
-    const dataChannel = dataChannelRef.current;
-    dataChannelRef.current = null;
-    if (dataChannel) {
-      dataChannel.onopen = dataChannel.onmessage = dataChannel.onerror = dataChannel.onclose = null;
-      safelyCleanup(() => dataChannel.close());
-    }
-
-    const peerConnection = pcRef.current;
-    pcRef.current = null;
-    if (peerConnection) {
-      peerConnection.onconnectionstatechange = null;
-      safelyCleanup(() => peerConnection.close());
-    }
+    inputRef.current?.close();
+    inputRef.current = null;
+    setUsingHttps(false);
 
     streamRef.current?.getTracks().forEach((track) => {
       track.onended = null;
@@ -592,84 +551,75 @@ export function useVoiceInteraction({
       };
       attachMicAnalyser(stream);
       setVoiceState('connecting_realtime');
-      const sessionText = await startupStep(
-        postVoiceData('/api/realtime/session', { signal }),
-        signal,
-        OPENAI_REALTIME_SESSION_TIMEOUT_MS
-      );
-      if (!isCurrent()) return false;
-      const sessionData: unknown = JSON.parse(sessionText);
-      const ephemeralKey = decodeRealtimeSessionSecret(sessionData);
-      if (!ephemeralKey) {
-        throw new Error('Realtime session is missing ephemeral key.');
-      }
+      const onEvent = (event: RealtimeVoiceEvent) => handleRealtimeEventRef.current(event);
 
-      const pc = new RTCPeerConnection();
-      pcRef.current = pc;
-      pc.addTrack(track, stream);
-      pc.onconnectionstatechange = () => {
-        if (pcRef.current !== pc) return;
-        if (disconnectTimerRef.current !== null && pc.connectionState !== 'disconnected') {
-          window.clearTimeout(disconnectTimerRef.current);
-          disconnectTimerRef.current = null;
+      const connectHttps = async (owner: VoiceStartAttempt) => {
+        const input = await startupStep(
+          openHttpsInput(
+            stream,
+            getAudioContext(),
+            owner.controller.signal,
+            onEvent,
+            failTransport,
+            () => !!speechControllerRef.current
+          ),
+          owner.controller.signal,
+          5000
+        );
+        if (!isActiveVoiceStartAttempt(startAttemptRef.current, owner)) {
+          input.close();
+          return false;
         }
-        if (pc.connectionState === 'closed' || pc.connectionState === 'failed') {
-          failTransport('Realtime voice connection failed. Please try again.');
-          return;
-        }
-        if (pc.connectionState === 'disconnected' && disconnectTimerRef.current === null) {
-          disconnectTimerRef.current = window.setTimeout(() => {
-            disconnectTimerRef.current = null;
-            if (pcRef.current !== pc || pc.connectionState !== 'disconnected') return;
-            failTransport('Realtime voice connection was lost. Please try again.');
-          }, 5_000);
-        }
+        inputRef.current = input;
+        setUsingHttps(true);
+        return true;
       };
 
-      const channel = pc.createDataChannel('oai-events');
-      dataChannelRef.current = channel;
-
-      channel.onmessage = (event) => {
-        if (dataChannelRef.current !== channel) return;
+      // A lost peer after startup must not cancel a reply already being
+      // generated or spoken. Discard only the unfinished microphone turn.
+      const recover = async () => {
+        if (streamRef.current !== stream || document.hidden) return;
+        inputRef.current = null;
+        const owner = createVoiceStartAttempt();
+        startAttemptRef.current = owner;
+        const tracker = turnTrackerRef.current;
+        const interrupted = canAcceptVoiceTurnEvent(tracker, tracker.activeItemId ?? undefined);
+        if (interrupted) {
+          clearTranscriptTimer();
+          retireTurn(tracker);
+          finalBufferRef.current = '';
+          setPartialTranscript('');
+          setError('Connection changed. Please repeat your last question.');
+        }
+        if (!tracker.activeItemId) setVoiceState('connecting_realtime');
         try {
-          const decoded = decodeRealtimeVoiceEvent(JSON.parse(event.data) as unknown);
-          if (decoded) handleRealtimeEventRef.current(decoded);
+          if (!(await connectHttps(owner))) return;
+          track.enabled = !isMicMutedRef.current;
+          if (!tracker.activeItemId) setVoiceState(track.enabled ? 'listening' : 'idle');
         } catch {
-          // Ignore malformed events.
+          if (isActiveVoiceStartAttempt(startAttemptRef.current, owner))
+            failTransport('Voice connection lost. Please try again.');
+        } finally {
+          if (startAttemptRef.current === owner) startAttemptRef.current = null;
         }
       };
 
-      const channelReady = new Promise<void>((resolve) => {
-        channel.onopen = () => resolve();
-      });
-      channel.onerror = channel.onclose = () => {
-        if (dataChannelRef.current === channel)
-          failTransport('Realtime voice connection closed. Please try again.');
-      };
-
-      const negotiate = async () => {
-        const offer = await pc.createOffer();
-        signal.throwIfAborted();
-        await pc.setLocalDescription(offer);
-        signal.throwIfAborted();
-        const sdp = await postVoiceData(OPENAI_REALTIME_SDP_URL, {
-          signal,
-          body: offer.sdp,
-          headers: {
-            Authorization: `Bearer ${ephemeralKey}`,
-            'Content-Type': 'application/sdp',
-          },
-        });
-        signal.throwIfAborted();
-        await pc.setRemoteDescription({ type: 'answer', sdp });
-      };
-      await startupStep(negotiate(), signal, OPENAI_REALTIME_SDP_TIMEOUT_MS);
-      if (!isCurrent()) return false;
-      // Only start the data-channel deadline once SDP negotiation finishes.
-      await startupStep(channelReady, signal, OPENAI_REALTIME_DATA_CHANNEL_TIMEOUT_MS);
-      return isCurrent() && channel.readyState === 'open';
+      if (typeof RTCPeerConnection !== 'undefined') {
+        try {
+          const input = await openRealtimeInput(stream, signal, onEvent, () => void recover());
+          if (!isCurrent()) {
+            input.close();
+            return false;
+          }
+          inputRef.current = input;
+          return true;
+        } catch (error) {
+          if (!isCurrent() || error instanceof SessionError) throw error;
+        }
+      }
+      return connectHttps(attempt);
     },
-    [attachMicAnalyser, failTransport]
+    [attachMicAnalyser, clearTranscriptTimer, failTransport, getAudioContext]
   );
 
   const startCapture = useCallback(async () => {
@@ -680,13 +630,8 @@ export function useVoiceInteraction({
       return;
     }
 
-    const reuse = canReuseRealtimeConnection(
-      pcRef.current?.connectionState,
-      dataChannelRef.current?.readyState,
-      audioTrackRef.current?.readyState
-    );
-    if (!reuse && (pcRef.current || streamRef.current || dataChannelRef.current))
-      teardownRealtimeSession();
+    const reuse = inputRef.current?.ready();
+    if (!reuse && (inputRef.current || streamRef.current)) teardownRealtimeSession();
     stopSpeechPlayback();
     clearTranscriptTimer();
     retireTurn(turnTrackerRef.current);
@@ -718,7 +663,9 @@ export function useVoiceInteraction({
       teardownRealtimeSession();
       setVoiceState('error');
       const name = error instanceof Error ? error.name : '';
-      if (name === 'NotAllowedError') {
+      if (error instanceof SessionError) {
+        setError(error.message);
+      } else if (name === 'NotAllowedError') {
         setError('Allow microphone access in your browser settings, then try again.');
       } else if (name === 'NotFoundError') {
         setError('No microphone found. Connect a microphone and try again.');
@@ -762,6 +709,7 @@ export function useVoiceInteraction({
   }, [stopCapture, teardownRealtimeSession]);
 
   return {
+    usingHttps,
     sessionReady,
     voiceState,
     isMuted: isMicMuted,

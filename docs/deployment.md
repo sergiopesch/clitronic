@@ -19,7 +19,9 @@ For live and recorded questions, configure the following in the server's secret 
 Use separate preview and production credentials and budgets where possible. Open the app
 directly over HTTPS (or localhost for development). Keep browser and server origins aligned.
 The app blocks framing and permits microphone use on its own origin. Live voice requires
-microphone permission and a WebRTC connection to OpenAI. The recording fallback requires
+microphone permission. WebRTC connects directly to OpenAI. If it cannot connect, allow the
+browser to load `/voice-frames.js` as a same-origin AudioWorklet module and POST WAV audio to
+`/api/transcribe`. The recording fallback requires
 microphone permission and a supported `MediaRecorder` format. Preserve the 4 MiB request
 limit for `/api/transcribe` and allow streaming PCM responses from `/api/speech`.
 
@@ -55,7 +57,9 @@ and startup. GitHub CI checks pushes and pull requests targeting `main` and `mas
 1. In preview, verify example playback and seeking without microphone access. On a
    permission-enabled device start live voice from the example, ask a follow-up, enable captions,
    interrupt and replay a reply, then end the session. Check that the microphone closes.
-2. With WebRTC unavailable, check manual recording, discard, send and the single-question
+2. Block WebRTC and verify one tap reaches **Listening** over HTTPS. Ask two questions and
+   check for one transcription per pause. Mute, end and verify microphone release. Then
+   disable AudioWorklet too. Check manual recording, discard, send and the single-question
    Hands-free option. Enable **Keep listening after replies** and try “show me the LED build,”
    “next step” and “end session.” Verify that recording stops during replies and stays off
    after ending the session. Test rate limits and Wikimedia fallback in preview. Check that secrets

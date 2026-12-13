@@ -27,8 +27,6 @@ export const OPENAI_REALTIME_SDP_URL =
   'https://api.openai.com/v1/realtime/calls?intent=transcription';
 
 export const OPENAI_REALTIME_SESSION_TIMEOUT_MS = 12_000;
-export const OPENAI_REALTIME_SDP_TIMEOUT_MS = 15_000;
-export const OPENAI_REALTIME_DATA_CHANNEL_TIMEOUT_MS = 10_000;
 export const OPENAI_REALTIME_CLIENT_SECRET_TTL_SECONDS = 60;
 
 export const OPENAI_REALTIME_TURN_DETECTION_CONFIG = {

@@ -42,6 +42,15 @@ playing. Say “repeat that,” “stop speaking,” “show captions,” “hid
 **Replay** uses speech synthesis again and keeps the current visual. **End**, Escape or
 hiding the page releases the microphone and clears the conversation.
 
+### If WebRTC cannot connect
+
+Keep using **Tap to talk**. When the direct audio connection is blocked or drops,
+Clitronic can keep the same mic open and detect pauses in your browser. The message
+**Sends speech to OpenAI after a pause** identifies this mode. Wait for **Listening**
+and speak normally. Each pause of about 0.8 seconds sends one question through
+`/api/transcribe`. Captions arrive after the pause. You can still interrupt an answer,
+mute the mic or say “end the session.” Background noise can trigger a question.
+
 ### When live voice is unavailable
 
 Supported browsers offer two ways to record a question.
@@ -81,15 +90,15 @@ doesn't already exist. Set `OPENAI_API_KEY` there or in the server environment, 
 restart the server. Keep credentials server-side. Never commit `.env.local` or use a
 `NEXT_PUBLIC_` prefix for a secret.
 
-Use HTTPS or localhost for microphone access. Live voice requires WebRTC and a connection
-to OpenAI. Recording requires a supported `MediaRecorder` format, microphone permission
+Use HTTPS or localhost for microphone access. Live voice uses WebRTC or Web Audio with AudioWorklet. Recording requires a supported `MediaRecorder` format, microphone permission
 and the same server key. The server accepts WebM, MP4 and WAV audio up to 4 MiB.
 
 ## How a live answer works
 
 1. The browser obtains a short-lived client secret from `/api/realtime/session` and streams
    microphone audio to OpenAI Realtime over WebRTC. Realtime transcribes the question and
-   detects the end of a turn.
+   detects the end of a turn. If WebRTC cannot connect, the browser uses the same microphone
+   to send individual speech turns over HTTPS to the server for OpenAI transcription.
 2. The app uses the completed transcript and recent conversation context to answer the
    question. [LED calculations](./lib/ai/led.ts) handle simple, unambiguous indicator circuits.
    [The chat route](./app/api/chat/route.ts) handles other questions, including photo requests
@@ -114,7 +123,8 @@ and voice settings are in [`lib/ai/openai-config.ts`](./lib/ai/openai-config.ts)
 
 The app keeps conversation context in memory and uses browser storage for demo usage
 counts. Server rate limits and image caches are local to each running process.
-The recording endpoint allows six transcription attempts per minute and 30 per day per IP.
+Live HTTPS turns and recorded questions share a limit of six transcription attempts per
+minute and 30 per day per IP.
 
 | Variable                                                         | Purpose                                                                       |
 | ---------------------------------------------------------------- | ----------------------------------------------------------------------------- |
