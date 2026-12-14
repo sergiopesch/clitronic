@@ -1,6 +1,6 @@
 import { buildCaption, lastStep, starter, pulseLines, steadyLine } from '@/lib/ui/led-build';
 
-export const welcome = 'Let’s light up this board! Say “make it blue.” Then “make it brighter.”';
+export const welcome = 'Let’s build! Say “make it blue.”';
 export const followUp = 'I’m listening. What would you like to change?';
 
 const clips = new Map([

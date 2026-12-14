@@ -98,8 +98,14 @@ test('session creation blocks cross-origin requests, repeated new sessions and m
   const other = request();
   other.headers.set('origin', 'https://other.example');
   assert.equal(start(other).status, 403);
-  for (let i = 0; i < 4; i++)
-    assert.equal(start(request('', '192.0.2.88')).status, i < 3 ? 200 : 429);
+  for (let i = 0; i < 4; i++) {
+    const result = start(request('', '192.0.2.88'));
+    assert.equal(result.status, i < 3 ? 200 : 429);
+    if (i === 3) {
+      const retry = Number(result.headers.get('Retry-After'));
+      assert.ok(retry > 0 && retry <= 60);
+    }
+  }
   delete process.env.OPENAI_API_KEY;
   assert.equal(start(request()).status, 503);
 });

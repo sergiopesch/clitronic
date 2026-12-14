@@ -51,7 +51,7 @@ export const RATE_LIMIT_PRESETS = {
 export function checkRateLimit(
   ip: string,
   options: RateLimitOptions = RATE_LIMIT_PRESETS.chat
-): { limited: boolean; reason?: 'minute' | 'daily' } {
+): { limited: boolean; reason?: 'minute' | 'daily'; retryAfter?: number } {
   const now = Date.now();
   const scope = options.scope || 'chat';
   const key = `${scope}:${ip}`;
@@ -87,8 +87,18 @@ export function checkRateLimit(
   entry.minuteCount++;
   entry.dailyCount++;
 
-  if (entry.dailyCount > dailyLimit) return { limited: true, reason: 'daily' };
-  if (entry.minuteCount > minuteLimit) return { limited: true, reason: 'minute' };
+  if (entry.dailyCount > dailyLimit)
+    return {
+      limited: true,
+      reason: 'daily',
+      retryAfter: Math.max(1, Math.ceil((entry.dailyResetAt - now) / 1000)),
+    };
+  if (entry.minuteCount > minuteLimit)
+    return {
+      limited: true,
+      reason: 'minute',
+      retryAfter: Math.max(1, Math.ceil((entry.minuteResetAt - now) / 1000)),
+    };
   return { limited: false };
 }
 

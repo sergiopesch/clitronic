@@ -21,8 +21,8 @@ test('silence, a click, a steady hum and faint speaker bleed do not start a turn
   assert.equal(send(3500, true), 'start');
 });
 
-test('each pause emits one valid mono WAV with pre-roll and the device sample rate', async () => {
-  for (const rate of [44100, 48000]) {
+test('each pause emits one valid mono WAV with pre-roll at the speech sample rate', async () => {
+  for (const rate of [16000, 44100, 48000, 96000]) {
     const { send } = mic(rate);
     for (let turn = 0; turn < 2; turn++) {
       for (let i = 0; i < 50; i++) assert.equal(send(0), undefined);
@@ -37,10 +37,11 @@ test('each pause emits one valid mono WAV with pre-roll and the device sample ra
       assert.equal(bytes.toString('ascii', 8, 12), 'WAVE');
       assert.equal(bytes.readUInt32LE(4), bytes.length - 8);
       assert.equal(bytes.readUInt16LE(22), 1);
-      assert.equal(bytes.readUInt32LE(24), rate);
+      assert.equal(bytes.readUInt32LE(24), 16000);
+      assert.equal(bytes.length, 44 + 14 * 640 * 2);
       assert.equal(bytes.readUInt16LE(34), 16);
       assert.equal(bytes.readUInt32LE(40), bytes.length - 44);
-      assert.equal(bytes.readInt16LE(44 + 6 * rate * 0.04 * 2), -1100);
+      assert.equal(bytes.readInt16LE(44 + 6 * 640 * 2), -1100);
     }
   }
 });

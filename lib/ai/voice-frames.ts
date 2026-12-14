@@ -7,7 +7,7 @@ const END_PAUSE = 20;
 const MAX_FRAMES = 750;
 const HEADER = 44;
 
-export function createUtteranceDetector(rate: number) {
+export function createUtteranceDetector(rate: number, meter?: (rms: number) => void) {
   const max = Math.min(
     MAX_FRAMES,
     Math.floor((MAX_RECORDING_BYTES - HEADER) / (2 * Math.round(rate * 0.04)))
@@ -32,6 +32,7 @@ export function createUtteranceDetector(rate: number) {
     let energy = 0;
     for (const sample of frame) energy += sample * sample;
     const rms = Math.sqrt(energy / frame.length) / 32768;
+    meter?.(rms);
     frames.push(frame);
     if (!speaking && frames.length > PRE_ROLL) frames.shift();
     // The mic requests hardware echo cancellation. Also require a stronger
@@ -66,8 +67,13 @@ export function createUtteranceDetector(rate: number) {
   return { push, reset };
 }
 
-function pcmWave(frames: Int16Array[], rate: number) {
-  const size = frames.reduce((sum, frame) => sum + frame.byteLength, 0);
+// Keep speech detection at the device rate. Average the samples in each
+// 16 kHz time bin when writing the upload, once per completed utterance.
+// Every 40 ms frame maps to 640 samples, including 44.1 kHz Safari input.
+function pcmWave(frames: Int16Array[], inputRate: number) {
+  const rate = Math.min(inputRate, 16000);
+  const length = Math.round(rate * 0.04);
+  const size = frames.length * length * 2;
   const bytes = new ArrayBuffer(HEADER + size);
   const view = new DataView(bytes);
   function tag(offset: number, value: string) {
@@ -87,8 +93,13 @@ function pcmWave(frames: Int16Array[], rate: number) {
   view.setUint32(40, size, true);
   let offset = HEADER;
   for (const frame of frames) {
-    for (const sample of frame) {
-      view.setInt16(offset, sample, true);
+    let start = 0;
+    for (let i = 1; i <= length; i++) {
+      const end = Math.floor((i * frame.length) / length);
+      let sum = 0;
+      for (let j = start; j < end; j++) sum += frame[j];
+      view.setInt16(offset, Math.round(sum / (end - start)), true);
+      start = end;
       offset += 2;
     }
   }

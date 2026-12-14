@@ -41,7 +41,7 @@ export function VoiceDock({
   recorded,
   continuing,
 }: Props) {
-  const { voiceState: state, sessionReady, isMuted, inputLevel, outputLevel, setIsMuted } = voice;
+  const { voiceState: state, sessionReady, isMuted, meterRef, setIsMuted } = voice;
   const interrupt = getVoicePrimaryStopAction(state) === 'interrupt-output';
   const connecting = state === 'requesting_mic' || state === 'starting_voice';
   const toggleMute = () => setIsMuted((prev) => !prev);
@@ -70,7 +70,8 @@ export function VoiceDock({
       <VoiceOrb
         label={action}
         status={status}
-        level={state === 'speaking' ? outputLevel : inputLevel}
+        meterRef={meterRef}
+        mode={state}
         active={canInterrupt || (canMute && !isMuted)}
         onClick={connecting ? onEnd : interrupt ? onInterrupt : canMute ? toggleMute : onStart}
       >

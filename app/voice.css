@@ -194,15 +194,13 @@
     box-shadow 0.36s ease-out;
 }
 
-.orb-sphere::before {
+.orb-glow {
   position: absolute;
-  content: '';
   width: 124%;
   height: 124%;
   top: -10.4%;
   left: -11.7%;
   mask-image: radial-gradient(ellipse 47% 47% at 49.7% 48.7%, black 86%, transparent 100%);
-  background: url(/voice-orb.webp) center / cover no-repeat;
   mix-blend-mode: screen;
   animation: orb-breathe 4s ease-in-out infinite alternate;
 }
@@ -417,7 +415,7 @@
     transform: translateY(-50%) scaleY(-1);
   }
   .signal g g,
-  .orb-sphere::before,
+  .orb-glow,
   .voice-focus[data-active] .orb-ripples::after {
     animation: none;
   }
@@ -694,7 +692,7 @@
   .voice-focus[data-active] .signal g g:first-child {
     animation-duration: 3s, 0.96s;
   }
-  .voice-focus[data-active] .orb-sphere::before {
+  .voice-focus[data-active] .orb-glow {
     animation: turn-orb 18s linear infinite;
     transform-origin: 49.7% 48.7%;
   }
@@ -758,4 +756,97 @@
 }
 .demo-complete p {
   color: #b4cedb;
+}
+
+/* Thin radial ticks measure the incoming or outgoing signal. The meter
+   changes independently of the circuit and the one-second demo clock. */
+.voice-focus {
+  --level: 0;
+  --meter-ink: #3eebff;
+}
+.orb-meter {
+  pointer-events: none;
+  position: absolute;
+  inset: 3.4%;
+  border-radius: 50%;
+  background: repeating-conic-gradient(var(--meter-ink) 0deg 0.65deg, transparent 0.65deg 4deg);
+  mask-image: radial-gradient(closest-side, transparent 94%, black 95%);
+  opacity: 0.38;
+}
+.voice-focus[data-mode='listening'],
+.voice-focus[data-mode='capturing'] {
+  --meter-ink: #55ffcb;
+}
+.voice-focus[data-mode='speaking'] {
+  --meter-ink: #88faff;
+}
+.voice-focus[data-active] .orb-meter {
+  background: repeating-conic-gradient(var(--meter-ink) 0deg 1.6deg, transparent 1.6deg 6deg);
+  opacity: calc(0.52 + var(--level) * 0.48);
+  mask-image: radial-gradient(closest-side, transparent 88%, black 89%);
+}
+.voice-focus[data-mode='capturing'] .orb-sphere {
+  box-shadow:
+    0 0 34px #06fbb260,
+    inset 0 0 22px #00ca9b65;
+}
+.voice-focus[data-mode='capturing'] .voice-prompt {
+  color: #74ffdd;
+}
+.live-dot {
+  display: inline-block;
+  width: 0.52em;
+  height: 0.52em;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0.65em currentColor;
+  margin-right: 0.65em;
+  vertical-align: 0.1em;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .voice-focus[data-active] .orb-meter {
+    transform: scale(calc(1 + var(--level) * 0.14));
+    transition:
+      transform 0.08s linear,
+      opacity 0.1s linear;
+  }
+  .voice-focus[data-mode='starting_voice'] .orb-meter,
+  .voice-focus[data-mode='processing'] .orb-meter,
+  .voice-focus[data-mode='transcribing'] .orb-meter {
+    animation: meter-spin 3s linear infinite;
+    mask-image:
+      radial-gradient(closest-side, transparent 88%, black 89%), conic-gradient(transparent, black);
+    mask-composite: intersect;
+  }
+  @keyframes meter-spin {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+  .voice-demo:not(.compact) .voice-trigger:active .orb-sphere {
+    transform: scale(0.93);
+  }
+  .voice-scene[data-led] .voice-focus::after {
+    content: '';
+    position: absolute;
+    pointer-events: none;
+    z-index: -1;
+    top: calc(0.675 * var(--orb));
+    left: 50%;
+    width: min(95vw, 38rem);
+    aspect-ratio: 2;
+    background: radial-gradient(closest-side, var(--light), transparent);
+    opacity: 0.22;
+    transform: translate(-50%, -50%) scale(calc(1 + var(--level) * 0.3));
+    transition: transform 0.15s linear;
+  }
+  .voice-scene[data-led='red'] {
+    --light: #006bb0;
+  }
+  .voice-scene[data-led='blue'] {
+    --light: #005bff;
+  }
+  .voice-scene[data-led='green'] {
+    --light: #00bc84;
+  }
 }

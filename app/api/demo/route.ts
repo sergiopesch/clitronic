@@ -24,14 +24,15 @@ export function POST(request: Request) {
     headers.set('Retry-After', String(Math.ceil(existing.retryMs / 1000)));
     return result(410);
   }
-  if (
-    checkRateLimit(extractClientIp(request.headers), {
-      scope: 'demo-start',
-      minuteLimit: 3,
-      dailyLimit: 6,
-    }).limited
-  )
+  const quota = checkRateLimit(extractClientIp(request.headers), {
+    scope: 'demo-start',
+    minuteLimit: 3,
+    dailyLimit: 6,
+  });
+  if (quota.limited) {
+    headers.set('Retry-After', String(quota.retryAfter ?? 60));
     return result(429);
+  }
   const secure = new URL(request.url).protocol === 'https:' ? '; Secure' : '';
   headers.set(
     'Set-Cookie',

@@ -134,6 +134,11 @@ function Jumper({ positive }: { positive: boolean }) {
         strokeWidth="2.4"
         transform="translate(0 -5)"
       />
+      <path
+        d={line}
+        className={positive ? 'power-pulse supply' : 'power-pulse return'}
+        pathLength="100"
+      />
     </g>
   );
 }

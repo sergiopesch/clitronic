@@ -84,6 +84,24 @@ export function abortable<T>(task: Promise<T>, signal: AbortSignal): Promise<T> 
   });
 }
 
+// Use the permission wait to fetch and decode the greeting. The cache belongs
+// to one audio context and never contains recorded speech or model answers.
+const greetings = new WeakMap<
+  AudioContext,
+  { path: string; buffer: Promise<AudioBuffer | null> }
+>();
+
+async function loadClip(ctx: AudioContext, path: string, signal: AbortSignal) {
+  const response = await fetch(path, { signal });
+  if (!response.ok) throw new Error('Voice clip unavailable.');
+  return ctx.decodeAudioData(await response.arrayBuffer());
+}
+
+export function warmGreeting(ctx: AudioContext, text: string, signal: AbortSignal) {
+  const path = demoAudio(text);
+  if (path) greetings.set(ctx, { path, buffer: loadClip(ctx, path, signal).catch(() => null) });
+}
+
 // Each invocation owns all of its audio resources. Cancelling one turn cannot
 // stop a subsequent turn's sources or leave a reader blocked on missing bytes.
 export async function playSpeech(
@@ -94,7 +112,7 @@ export async function playSpeech(
   onLevel: (level: number) => void
 ) {
   const { signal } = controller;
-  signal.throwIfAborted();
+  if (signal.aborted) throw signal.reason;
   const sources = new Set<AudioBufferSourceNode>();
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   let drained: (() => void) | undefined;
@@ -122,16 +140,16 @@ export async function playSpeech(
     if (!isRunning()) {
       arm(3000);
       await abortable(ctx.resume(), signal);
-      signal.throwIfAborted();
+      if (signal.aborted) throw signal.reason;
       if (!isRunning()) throw new Error('Audio playback is blocked.');
     }
     arm(STREAM_TIMEOUT_MS);
     const clip = demoAudio(text);
     if (clip) {
-      const response = await fetch(clip, { signal });
-      if (!response.ok) throw new Error('Voice clip unavailable.');
-      const buffer = await abortable(ctx.decodeAudioData(await response.arrayBuffer()), signal);
-      signal.throwIfAborted();
+      const warm = greetings.get(ctx);
+      const cached = warm?.path === clip ? await abortable(warm.buffer, signal) : null;
+      const buffer = cached ?? (await abortable(loadClip(ctx, clip, signal), signal));
+      if (signal.aborted) throw signal.reason;
       const source = ctx.createBufferSource();
       sources.add(source);
       source.buffer = buffer;
@@ -171,7 +189,7 @@ export async function playSpeech(
     while (true) {
       arm(STREAM_TIMEOUT_MS);
       const { done, value } = await reader.read();
-      signal.throwIfAborted();
+      if (signal.aborted) throw signal.reason;
       if (done) break;
       received += value.byteLength;
       if (received > sampleRate * 2 * 120) throw new Error('Speech exceeds two minutes.');

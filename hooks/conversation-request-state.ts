@@ -1,7 +1,6 @@
 import { MAX_MESSAGES } from '@/app/api/chat/constants';
 import type { ChatMessage, TranscriptMeta } from '@/app/api/chat/types';
 import { serializeStructuredResponseContext } from '@/lib/ai/conversation-context';
-import { decodeStructuredResponse } from '@/lib/ai/response-contract';
 import type { StructuredResponse } from '@/lib/ai/response-schema';
 
 export function isActiveRequest(
@@ -56,26 +55,32 @@ export async function requestVoiceAnswer(
 ): Promise<StructuredResponse> {
   // Allow one server retry. Keep the deadline active while reading the body as well.
   const timeout = setTimeout(() => controller.abort(new Error(timeoutMessage)), 45_000);
+  // Fetch the validator in parallel with the first open-ended question.
+  // The microphone and fixed LED demo never need to download the schema.
+  let contract: typeof import('@/lib/ai/response-contract');
   let response: Response;
   let payload: unknown;
   try {
-    response = await fetch('/api/chat', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(request),
-      signal: controller.signal,
-    });
+    [contract, response] = await Promise.all([
+      import('@/lib/ai/response-contract'),
+      fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(request),
+        signal: controller.signal,
+      }),
+    ]);
     payload = await response.json().catch(() => null);
   } catch {
-    controller.signal.throwIfAborted();
+    if (controller.signal.aborted) throw controller.signal.reason;
     throw new Error('Could not connect. Check your connection and try again.');
   } finally {
     clearTimeout(timeout);
   }
-  controller.signal.throwIfAborted();
+  if (controller.signal.aborted) throw controller.signal.reason;
   if (response.status === 504) throw new Error(timeoutMessage);
   if (response.status === 429)
     throw new Error('Too many requests. Please wait a moment and try again.');
   if (!response.ok) throw new Error('Could not get an answer. Please try again.');
-  return decodeStructuredResponse(payload);
+  return contract.decodeStructuredResponse(payload);
 }

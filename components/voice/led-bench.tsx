@@ -30,7 +30,11 @@ export const LedBench = memo(function LedBench({
   touchOnly,
 }: Props) {
   return (
-    <section className="spoken-build" aria-label="LED example">
+    <section
+      className="spoken-build"
+      aria-label="LED example"
+      data-intro={(intro && !!onCommand) || undefined}
+    >
       <p aria-live="polite">
         {intro ? (
           <>

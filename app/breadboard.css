@@ -418,3 +418,58 @@
     width: min(100%, 87svh);
   }
 }
+
+.power-pulse {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-intro] .power-pulse {
+    display: block;
+    stroke: #fff;
+    stroke-width: 6;
+    stroke-dasharray: 16 100;
+    filter: drop-shadow(0 0 6px #fff);
+    animation: energize 0.42s ease-out both;
+  }
+  [data-intro] .power-pulse.supply {
+    animation-direction: reverse;
+  }
+  [data-intro] .power-pulse.return {
+    animation-delay: 0.75s;
+  }
+  [data-intro] .diode i {
+    animation: first-light 0.64s 0.38s ease-out backwards;
+  }
+  [data-intro] .bench-controls button {
+    animation: reveal-command 0.25s ease-out backwards;
+  }
+  [data-intro] .bench-controls button:nth-child(2) {
+    animation-delay: 60ms;
+  }
+  [data-intro] .bench-controls button:nth-child(3) {
+    animation-delay: 120ms;
+  }
+  @keyframes energize {
+    from {
+      stroke-dashoffset: 16;
+    }
+    to {
+      stroke-dashoffset: -100;
+    }
+  }
+  @keyframes first-light {
+    0% {
+      opacity: 0;
+    }
+    45% {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1.65);
+    }
+  }
+  @keyframes reveal-command {
+    from {
+      opacity: 0;
+      translate: 0 6px;
+    }
+  }
+}

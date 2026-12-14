@@ -1,6 +1,6 @@
 /* global AudioWorkletProcessor, registerProcessor, sampleRate */
 
-// Capture mono PCM in 40 ms frames. No output is connected to the speakers.
+// Capture mono PCM in 40 ms frames. The output stays silent.
 class VoiceFrames extends AudioWorkletProcessor {
   constructor() {
     super();

@@ -20,7 +20,7 @@ Use separate preview and production credentials and budgets where possible. Open
 directly over HTTPS (or localhost for development). Keep browser and server origins aligned.
 The app blocks framing and permits microphone use on its own origin. Live voice requires
 microphone permission. Allow first-party cookies and let the
-browser to load `/voice-frames.js` as a same-origin AudioWorklet module and POST WAV audio to
+browser load `/voice-frames.js` as a same-origin AudioWorklet module and POST WAV audio to
 `/api/transcribe`. The recording fallback requires
 microphone permission and a supported `MediaRecorder` format. Preserve the 4 MiB request
 limit for `/api/transcribe` and allow streaming PCM responses from `/api/speech`.
@@ -59,7 +59,8 @@ and startup. GitHub CI checks pushes and pull requests targeting `main` and `mas
    interrupt and replay a reply, then end the session. Check that the microphone closes.
 2. Verify the greeting plays and the live countdown starts. Ask two questions and
    check for one transcription per pause. Mute, end and verify microphone release. Then
-   disable AudioWorklet. Check manual recording, discard, send and the single-question
+   disable AudioWorklet. Check automatic live capture through the backup processor.
+   Disable both processors to test manual recording, discard, send and the single-question
    Hands-free option. Enable **Keep listening after replies** and try “show me the LED build,”
    “next step” and “end session.” Verify that recording stops during replies and stays off
    after ending the session. Test rate limits and Wikimedia fallback in preview. Check that secrets
@@ -110,3 +111,13 @@ captions and a spoken answer about voltage levels to start before ending the cal
 It fails on guided recognition. Run locally with `python3 scripts/mobile-voice.py`
 or add `--webkit` after installing Playwright WebKit. Emulation supplies an audio
 track. Check hardware permissions, the silent switch and Bluetooth on a real phone.
+
+The same workflow checks five recovery cases with API calls intercepted in the test.
+Run `python3 scripts/mobile-recovery.py` locally. This covers permission denial, blocked
+or missing AudioWorklet, a processor that never delivers samples, and normal capture.
+A brief microphone interruption during each live case must recover. No API key is needed.
+
+The live path waits for the first audio frame before claiming the signed minute.
+Pre-session frames are discarded. The greeting downloads during the permission prompt.
+A completed turn is sent as 16 kHz mono PCM in a WAV container on standard mobile devices.
+The compatibility path uses ScriptProcessorNode only when needed and available.

@@ -44,3 +44,6 @@ jobs:
         run: python3 -m playwright install --with-deps webkit
       - name: Check an ESP32 question through microphone, captions, chat and speech
         run: python3 scripts/mobile-voice.py --production ${{ inputs.conversation == 'webkit' && '--webkit' || '' }}
+      - name: Check microphone recovery with simulated API responses
+        if: always() && !cancelled()
+        run: python3 scripts/mobile-recovery.py --production ${{ inputs.conversation == 'webkit' && '--webkit' || '' }}

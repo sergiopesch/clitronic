@@ -1,7 +1,8 @@
 'use client';
 
+import Image from 'next/image';
 import { memo, useId } from 'react';
-import type { CSSProperties, ReactNode } from 'react';
+import type { CSSProperties, ReactNode, Ref } from 'react';
 
 // Each strand leaves the edge of the orb at the same height. Three families
 // of curves move independently, with the audio level scaling the whole wave.
@@ -54,22 +55,51 @@ interface VoiceOrbProps {
   label: string;
   status?: string;
   level?: number;
+  mode?: string;
+  meterRef?: Ref<HTMLDivElement>;
   active?: boolean;
   onClick: () => void;
   children: ReactNode;
 }
 
-export function VoiceOrb({ label, status, level = 0, active, onClick, children }: VoiceOrbProps) {
+export function VoiceOrb({
+  label,
+  status,
+  level = 0,
+  meterRef,
+  mode,
+  active,
+  onClick,
+  children,
+}: VoiceOrbProps) {
   const style = { '--level': Math.min(Math.max(level, 0), 1) } as CSSProperties;
   return (
-    <div className="voice-focus" data-active={active || undefined} style={style}>
+    <div
+      ref={meterRef}
+      className="voice-focus"
+      data-mode={mode}
+      data-active={active || undefined}
+      style={meterRef ? undefined : style}
+    >
       <div className="signal-field" aria-hidden="true">
         <Signal right={false} />
         <Signal right />
       </div>
       <button className="voice-trigger" aria-label={label} onClick={onClick} type="button">
         <span className="orb-ripples" aria-hidden="true">
-          <span className="orb-sphere" />
+          <span className="orb-sphere">
+            <span className="orb-glow">
+              <Image
+                src="/voice-orb.webp"
+                alt=""
+                fill
+                sizes="(max-width: 700px) 54vw, 380px"
+                preload
+                draggable={false}
+              />
+            </span>
+          </span>
+          <span className="orb-meter" />
           {children}
         </span>
         <span className="voice-prompt" role="status">

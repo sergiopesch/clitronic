@@ -72,7 +72,7 @@ export function ConversationShell() {
     [build, displayedResponse, reset, submit]
   );
 
-  const { claim, seconds } = useDemoWindow();
+  const { claim, seconds, retry } = useDemoWindow();
   const expired = seconds === 0;
   const voice = useVoiceInteraction({ claim, onFinalTranscript, onInterrupt: cancelActiveRequest });
   const { cancelCapture, startCapture, voiceState, sessionReady } = voice;
@@ -195,7 +195,7 @@ export function ConversationShell() {
         showExample ? 'voice-demo compact lesson' : compact ? 'voice-demo compact' : 'voice-demo'
       }
     >
-      <div className="voice-scene">
+      <div className="voice-scene" data-led={sessionReady ? visibleBuild?.color : undefined}>
         <h1 aria-label="Clitronic voice demo for electronics">
           <Logo className="voice-brand" />
         </h1>
@@ -222,7 +222,9 @@ export function ConversationShell() {
             )}
             <small className="demo-invite">
               {expired
-                ? 'Live demo ended · Try the circuit by touch'
+                ? retry
+                  ? 'Live voice returns ' + retry
+                  : 'Live demo ended · Try the circuit by touch'
                 : seconds !== null
                   ? seconds + 's left in your live demo'
                   : 'Build a blinking LED · ' + DEMO_SECONDS + 's of AI voice'}
@@ -259,7 +261,10 @@ export function ConversationShell() {
         ) : expired ? (
           <section className="voice-answer demo-complete" aria-label="Live demo ended">
             <h2>Your live minute is up</h2>
-            <p>Mic off. Keep experimenting by touch.</p>
+            <p>
+              Mic off.{' '}
+              {retry ? 'Live voice returns ' + retry + '.' : 'Keep experimenting by touch.'}
+            </p>
             <TouchBench initial={visibleBuild} />
             <button type="button" onClick={playExample} className="voice-action">
               <Play /> Play example
@@ -285,6 +290,7 @@ export function ConversationShell() {
                 role="timer"
                 aria-label={seconds + ' seconds of live voice left'}
               >
+                <span className="live-dot" aria-hidden="true" />
                 {voice.guided ? 'Guided LED' : 'Live'} · {Math.floor(seconds / 60)}:
                 {String(seconds % 60).padStart(2, '0')}
               </div>
@@ -329,6 +335,9 @@ export function ConversationShell() {
                 continuing={continuous && !voice.speechWarning && !error}
                 recorded={session === 'recorded' || continuous}
               />
+            )}
+            {voiceState === 'requesting_mic' && (
+              <small className="demo-privacy">Choose Allow to start your live minute.</small>
             )}
             {sessionReady && !voice.isMuted && (
               <small className="demo-privacy">

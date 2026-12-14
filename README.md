@@ -78,6 +78,12 @@ mute the mic or say “end the session.” Background noise can trigger a questi
 
 ### When live voice is unavailable
 
+On iPhone, open the site directly in Safari. If microphone access was denied, open
+the page menu in the address bar, choose **Website Settings**, set **Microphone** to
+**Allow**, and tap **Retry live voice**. If the microphone is busy, end other calls.
+If you see the network limit or an expired minute, check the displayed retry time or
+use **Try by touch**. Changing microphone settings cannot extend a demo window.
+
 Supported browsers offer two ways to record a question.
 
 - **Record a question** keeps the clip in the browser until you select **Send recording**.
@@ -115,8 +121,9 @@ doesn't already exist. Set `OPENAI_API_KEY` there or in the server environment, 
 restart the server. Keep credentials server-side. Never commit `.env.local` or use a
 `NEXT_PUBLIC_` prefix for a secret.
 
-Use HTTPS or localhost and allow first-party cookies. Live voice uses Web Audio with
-AudioWorklet. Recording requires a supported `MediaRecorder` format, microphone permission
+Use HTTPS or localhost and allow first-party cookies. Live voice uses Web Audio.
+If AudioWorklet is unavailable or stalls on startup, a compatibility audio processor
+takes over automatically where supported. Recording requires a supported `MediaRecorder` format, microphone permission
 and the same server key. The server accepts WebM, MP4 and WAV audio up to 4 MiB.
 
 ## How a live answer works

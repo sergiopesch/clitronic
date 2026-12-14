@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
+import { prepareFrames } from './microphone-frames';
 import { openHttpsInput, type VoiceInput } from './https-input';
 import { DemoError } from './useDemoWindow';
-import { abortable, playSpeech, readNormalizedLevel, safelyCleanup } from './speech-playback';
+import { abortable, playSpeech, safelyCleanup, warmGreeting } from './speech-playback';
 import type { StructuredResponse } from '@/lib/ai/response-schema';
 import { getCanonicalSpeechText } from '@/lib/ai/voice-presentation';
 import { cleanTranscriptLight } from '@/lib/ai/transcript-utils';
@@ -102,8 +103,11 @@ export function useVoiceInteraction({
   const [speechWarning, setSpeechWarning] = useState<string | null>(null);
   const [isMicMuted, setIsMicMuted] = useState(false);
   const isMicMutedRef = useRef(false);
-  const [inputLevel, setInputLevel] = useState(0);
-  const [outputLevel, setOutputLevel] = useState(0);
+  // Audio envelopes update only the orb, not the conversation and circuit.
+  const meterRef = useRef<HTMLDivElement>(null);
+  const paintLevel = useCallback((value: number) => {
+    meterRef.current?.style.setProperty('--level', value.toFixed(3));
+  }, []);
   const [sessionReady, setSessionReady] = useState(false);
 
   const inputRef = useRef<VoiceInput | null>(null);
@@ -115,9 +119,6 @@ export function useVoiceInteraction({
   const turnTrackerRef = useRef(createVoiceTurnTracker());
   const localTurnRef = useRef(0);
   const audioContextRef = useRef<AudioContext | null>(null);
-  const micAnalyserRef = useRef<AnalyserNode | null>(null);
-  const micDataRef = useRef<Uint8Array<ArrayBuffer> | null>(null);
-  const meterTimerRef = useRef<number | null>(null);
   const smoothedInputRef = useRef(0);
   const startAttemptRef = useRef<VoiceStartAttempt | null>(null);
   const handleVoiceEventRef = useRef<(event: VoiceEvent) => void>(() => {});
@@ -131,7 +132,7 @@ export function useVoiceInteraction({
     hasMounted &&
     typeof window !== 'undefined' &&
     typeof navigator !== 'undefined' &&
-    typeof AudioWorkletNode !== 'undefined' &&
+    typeof AudioContext !== 'undefined' &&
     typeof navigator.mediaDevices?.getUserMedia === 'function';
 
   const getAudioContext = useCallback(() => {
@@ -161,8 +162,8 @@ export function useVoiceInteraction({
   const stopSpeechPlayback = useCallback(() => {
     speechControllerRef.current?.abort();
     speechControllerRef.current = null;
-    setOutputLevel(0);
-  }, []);
+    paintLevel(0);
+  }, [paintLevel]);
 
   const finishTurn = useCallback((itemId: string) => {
     if (!isActiveVoiceTurn(turnTrackerRef.current, itemId)) return;
@@ -190,7 +191,7 @@ export function useVoiceInteraction({
           () => {
             setVoiceState('speaking');
           },
-          setOutputLevel
+          paintLevel
         );
         return speechControllerRef.current === controller;
       } catch {
@@ -208,7 +209,7 @@ export function useVoiceInteraction({
         }
       }
     },
-    [getAudioContext, stopSpeechPlayback, finishTurn]
+    [getAudioContext, stopSpeechPlayback, finishTurn, paintLevel]
   );
 
   // Replay shares the speech lifecycle but never starts another chat turn,
@@ -274,7 +275,7 @@ export function useVoiceInteraction({
         if (track) track.enabled = false;
         clearInputBuffer();
         smoothedInputRef.current = 0;
-        setInputLevel(0);
+        if (!speechControllerRef.current) paintLevel(0);
 
         // The mute button owns microphone input only. Discard an unfinished
         // utterance, but let an already-processing answer and local TTS finish.
@@ -294,7 +295,7 @@ export function useVoiceInteraction({
         setVoiceState((prev) => (prev === 'idle' || prev === 'error' ? 'listening' : prev));
       }
     },
-    [clearTranscriptTimer, clearInputBuffer, voiceState]
+    [clearTranscriptTimer, clearInputBuffer, voiceState, paintLevel]
   );
 
   const stopSpeaking = useCallback(() => {
@@ -399,54 +400,21 @@ export function useVoiceInteraction({
     handleVoiceEventRef.current = handleVoiceEvent;
   }, [handleVoiceEvent]);
 
-  const startMeterLoop = useCallback(() => {
-    if (meterTimerRef.current !== null) return;
-    meterTimerRef.current = window.setInterval(() => {
-      const micAnalyser = micAnalyserRef.current;
-      const micData = micDataRef.current;
-      const micTrackEnabled = Boolean(audioTrackRef.current?.enabled);
-
-      const rawInput =
-        micAnalyser && micData && micTrackEnabled ? readNormalizedLevel(micAnalyser, micData) : 0;
-
-      smoothedInputRef.current = smoothedInputRef.current * 0.65 + rawInput * 0.35;
-
-      const nextInput = smoothedInputRef.current < 0.015 ? 0 : smoothedInputRef.current;
-
-      setInputLevel((prev) => (Math.abs(prev - nextInput) > 0.012 ? nextInput : prev));
-    }, 66);
-  }, []);
-
-  const stopMeterLoop = useCallback(() => {
-    if (meterTimerRef.current !== null) {
-      window.clearInterval(meterTimerRef.current);
-      meterTimerRef.current = null;
-    }
-  }, []);
-
-  const attachMicAnalyser = useCallback(
-    (stream: MediaStream) => {
-      // Missing Web Audio metering should not force a working microphone into fallback.
-      safelyCleanup(() => {
-        const ctx = getAudioContext();
-        const source = ctx.createMediaStreamSource(stream);
-        const analyser = ctx.createAnalyser();
-        analyser.fftSize = 256;
-        analyser.smoothingTimeConstant = 0.72;
-        source.connect(analyser);
-        micAnalyserRef.current = analyser;
-        micDataRef.current = new Uint8Array(analyser.fftSize);
-        startMeterLoop();
-      });
+  const updateMeter = useCallback(
+    (rms: number) => {
+      if (speechControllerRef.current || (rms === 0 && smoothedInputRef.current === 0)) return;
+      const level = Math.min(1, Math.max(0, (rms - 0.003) / 0.12));
+      const smoothed = smoothedInputRef.current * 0.6 + level * 0.4;
+      smoothedInputRef.current = smoothed;
+      paintLevel(smoothed < 0.015 ? 0 : smoothed);
     },
-    [getAudioContext, startMeterLoop]
+    [paintLevel]
   );
 
   const releaseMicrophone = useCallback(() => {
     startAttemptRef.current?.controller.abort();
     startAttemptRef.current = null;
     clearTranscriptTimer();
-    stopMeterLoop();
     stopSpeechPlayback();
     retireTurn(turnTrackerRef.current);
 
@@ -462,10 +430,6 @@ export function useVoiceInteraction({
     isMicMutedRef.current = false;
     setIsMicMuted(false);
 
-    safelyCleanup(() => micAnalyserRef.current?.disconnect());
-    micAnalyserRef.current = null;
-    micDataRef.current = null;
-
     if (audioContextRef.current) {
       const ctx = audioContextRef.current;
       safelyCleanup(() => void ctx.close().catch(() => {}));
@@ -474,14 +438,12 @@ export function useVoiceInteraction({
 
     smoothedInputRef.current = 0;
     const clearedState = createVoiceTeardownSnapshot();
-    setInputLevel(clearedState.inputLevel);
-    setOutputLevel(clearedState.outputLevel);
     setGuided(false);
     setFinalTranscript(clearedState.finalTranscript);
     setSessionReady(clearedState.sessionReady);
 
     setSpeechWarning(null);
-  }, [clearTranscriptTimer, stopMeterLoop, stopSpeechPlayback]);
+  }, [clearTranscriptTimer, stopSpeechPlayback]);
 
   const failTransport = useCallback(
     (message: string) => {
@@ -501,6 +463,8 @@ export function useVoiceInteraction({
       setError(null);
       setSpeechWarning(null);
       setSessionReady(false);
+      const context = getAudioContext();
+      const moduleReady = prepareFrames(context);
       const microphone = navigator.mediaDevices
         .getUserMedia({
           audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
@@ -519,24 +483,24 @@ export function useVoiceInteraction({
       if (!stream || !isCurrent()) return false;
       const track = stream.getAudioTracks()[0] ?? null;
       if (!track || track.readyState === 'ended') throw new Error('No audio track available.');
-      track.enabled = false;
       audioTrackRef.current = track;
       track.onended = () => {
         if (audioTrackRef.current !== track) return;
         failTransport('Microphone disconnected. Please reconnect it and try again.');
       };
-      attachMicAnalyser(stream);
       setVoiceState('starting_voice');
       const onEvent = (event: VoiceEvent) => handleVoiceEventRef.current(event);
 
       const input = await startupStep(
         openHttpsInput(
           stream,
-          getAudioContext(),
+          context,
           signal,
           onEvent,
           failTransport,
-          () => !!speechControllerRef.current
+          () => !!speechControllerRef.current,
+          moduleReady,
+          updateMeter
         ),
         signal,
         5000
@@ -551,7 +515,7 @@ export function useVoiceInteraction({
       await startupStep(claim(signal), signal, 7000);
       return isCurrent();
     },
-    [attachMicAnalyser, claim, failTransport, getAudioContext]
+    [claim, failTransport, getAudioContext, updateMeter]
   );
 
   const startCapture = useCallback(
@@ -579,6 +543,8 @@ export function useVoiceInteraction({
       startAttemptRef.current = attempt;
 
       try {
+        if (!reuse && greeting)
+          warmGreeting(getAudioContext(), greeting, attempt.controller.signal);
         const connected = reuse || (await openMicrophone(attempt));
         if (!isActiveVoiceStartAttempt(startAttemptRef.current, attempt)) return;
         if (!connected) throw new Error('Failed to start microphone.');
@@ -589,9 +555,8 @@ export function useVoiceInteraction({
         setError(null);
         setSpeechWarning(null);
         smoothedInputRef.current = 0;
-        setInputLevel(0);
-        setOutputLevel(0);
-        clearInputBuffer();
+        if (!speechControllerRef.current) paintLevel(0);
+        inputRef.current?.start();
         const shouldRemainMuted = isMicMutedRef.current;
         track.enabled = !shouldRemainMuted;
         setVoiceState(shouldRemainMuted ? 'idle' : 'listening');
@@ -622,7 +587,13 @@ export function useVoiceInteraction({
         if (error instanceof DemoError) {
           setError(error.message);
         } else if (name === 'NotAllowedError') {
-          setError('Allow microphone access in your browser settings, then try again.');
+          setError(
+            /iPhone|iPad|iPod/.test(navigator.userAgent)
+              ? 'In Safari, open the page menu in the address bar. Choose Website Settings, set Microphone to Allow, then retry.'
+              : 'Allow microphone access in your browser settings, then try again.'
+          );
+        } else if (name === 'NotReadableError' || name === 'AbortError') {
+          setError('The mic is busy. End any call or close other audio apps, then retry.');
         } else if (name === 'NotFoundError') {
           setError('No microphone found. Connect a microphone and try again.');
         } else {
@@ -640,12 +611,13 @@ export function useVoiceInteraction({
     },
     [
       openMicrophone,
+      paintLevel,
       playSpeechForTurn,
       stopSpeechPlayback,
       clearTranscriptTimer,
       prepareRecordingPlayback,
+      getAudioContext,
       isSupported,
-      clearInputBuffer,
       releaseMicrophone,
     ]
   );
@@ -680,8 +652,7 @@ export function useVoiceInteraction({
     finalTranscript,
     error,
     speechWarning,
-    inputLevel,
-    outputLevel,
+    meterRef,
     replayAnswer,
     prepareRecordingPlayback,
     submitRecording,
