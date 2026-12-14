@@ -102,3 +102,11 @@ Replace a rejected key in Vercel’s Production environment and redeploy. Never 
 key in a browser, workflow log or issue. The guided fallback processes short mono WAV
 commands on the server using bundled English acoustic data and obeys the same signed
 window and IP limits. Subsequent guided commands skip the provider for that connection.
+
+The optional **conversation** input runs one additional synthetic ESP32 question
+through transcription, chat and speech. Choose **webkit** for iPhone emulation
+or **chromium** for Pixel emulation. The test requires the question to appear in
+captions and a spoken answer about voltage levels to start before ending the call.
+It fails on guided recognition. Run locally with `python3 scripts/mobile-voice.py`
+or add `--webkit` after installing Playwright WebKit. Emulation supplies an audio
+track. Check hardware permissions, the silent switch and Bluetooth on a real phone.
