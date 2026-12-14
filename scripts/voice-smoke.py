@@ -1,6 +1,7 @@
 """One real transcription with a synthetic microphone, no API keys in the test."""
 
 import argparse
+import os
 import shutil
 import tempfile
 import wave
@@ -21,10 +22,17 @@ def microphone(path):
         output.writeframes(silence * 60)
 
 
+def mark(step):
+    # Only fixed step names and HTTP status codes. No transcripts or cookies.
+    if os.environ.get("GITHUB_ACTIONS"):
+        print("::notice title=Voice check::" + step, flush=True)
+
+
 def check(url):
     with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
         audio = Path(folder) / "mic.wav"
         microphone(audio)
+        mark("Launching Chrome")
         browser = p.chromium.launch(
             executable_path=shutil.which("google-chrome") or shutil.which("chromium"),
             args=[
@@ -39,6 +47,9 @@ def check(url):
         def response(result):
             path = urlparse(result.url).path
             if path.startswith(("/api/", "/voice/")):
+                if path in ("/api/demo", "/api/transcribe", "/api/speech", "/api/chat",
+                            "/voice/hello.mp3", "/voice/blue.mp3"):
+                    mark(f"{path} returned HTTP {result.status}")
                 print(path, result.status, flush=True)
                 calls.append((path, result.status))
 
@@ -46,10 +57,16 @@ def check(url):
             return page.get_by_role("button", name=name, exact=True)
 
         page.on("response", response)
-        page.goto(url, wait_until="networkidle")
+        mark("Opening Clitronic")
+        result = page.goto(url, wait_until="domcontentloaded", timeout=18000)
+        mark(f"Homepage returned HTTP {result.status}")
+        expect(button("Tap to talk")).to_be_visible(timeout=10000)
+        page.wait_for_load_state("load", timeout=12000)
+        mark("Starting the microphone")
         button("Tap to talk").click()
         expect(button("Stop speaking")).to_be_visible(timeout=12000)
         expect(page.get_by_role("timer")).to_be_visible()
+        mark("Greeting and timer started")
         expect(page.locator(".breadboard figcaption")).to_contain_text("1.8 mA", timeout=22000)
         expect(button("Stop speaking")).to_be_visible()
         assert calls.count(("/api/transcribe", 200)) == 1
@@ -65,4 +82,9 @@ def check(url):
 if __name__ == "__main__":
     args = argparse.ArgumentParser()
     args.add_argument("--production", action="store_true")
-    check("https://clitronic.vercel.app/" if args.parse_args().production else "http://localhost:3000/")
+    try:
+        check("https://clitronic.vercel.app/" if args.parse_args().production else "http://localhost:3000/")
+    except Exception as exc:
+        if os.environ.get("GITHUB_ACTIONS"):
+            print(f"::error title=Voice check::{type(exc).__name__} after last checkpoint", flush=True)
+        raise
