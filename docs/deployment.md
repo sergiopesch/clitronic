@@ -113,6 +113,7 @@ or add `--webkit` after installing Playwright WebKit. Emulation supplies an audi
 track. Check hardware permissions, the silent switch and Bluetooth on a real phone.
 
 The same workflow checks five recovery cases with API calls intercepted in the test.
+Choose **webkit-recovery** to run only these checks without any billable requests.
 Run `python3 scripts/mobile-recovery.py` locally. This covers permission denial, blocked
 or missing AudioWorklet, a processor that never delivers samples, and normal capture.
 A brief microphone interruption during each live case must recover. No API key is needed.

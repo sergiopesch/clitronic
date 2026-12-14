@@ -1,14 +1,15 @@
 name: Production voice check
 
-# Manual only. A run submits one short synthetic spoken command for transcription.
+# Manual only. The recovery-only option uses simulated API responses.
 on:
   workflow_dispatch:
     inputs:
       conversation:
-        description: Also run a billable open-ended electronics question
+        description: Additional paid question (webkit or chromium) or only free recovery checks
         type: choice
         options:
           - skip
+          - webkit-recovery
           - webkit
           - chromium
         default: skip
@@ -18,6 +19,7 @@ permissions:
 
 jobs:
   voice:
+    if: inputs.conversation != 'webkit-recovery'
     runs-on: ubuntu-24.04
     timeout-minutes: 4
     steps:
@@ -40,10 +42,11 @@ jobs:
       - name: Install browser test driver
         run: python3 -m pip install playwright==1.56.0
       - name: Install WebKit
-        if: inputs.conversation == 'webkit'
+        if: startsWith(inputs.conversation, 'webkit')
         run: python3 -m playwright install --with-deps webkit
       - name: Check an ESP32 question through microphone, captions, chat and speech
-        run: python3 scripts/mobile-voice.py --production ${{ inputs.conversation == 'webkit' && '--webkit' || '' }}
+        if: inputs.conversation != 'webkit-recovery'
+        run: python3 scripts/mobile-voice.py --production ${{ startsWith(inputs.conversation, 'webkit') && '--webkit' || '' }}
       - name: Check microphone recovery with simulated API responses
         if: always() && !cancelled()
-        run: python3 scripts/mobile-recovery.py --production ${{ inputs.conversation == 'webkit' && '--webkit' || '' }}
+        run: python3 scripts/mobile-recovery.py --production ${{ startsWith(inputs.conversation, 'webkit') && '--webkit' || '' }}

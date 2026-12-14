@@ -3,7 +3,7 @@
 import argparse
 import base64
 import shutil
-import struct
+import traceback
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -11,7 +11,7 @@ from playwright.sync_api import expect, sync_playwright
 
 def check(browser, device, mode, url):
     page = browser.new_page(**device)
-    errors, calls, uploads = [], [], []
+    errors, calls = [], []
     page.on('pageerror', lambda exc: errors.append(str(exc)))
 
     def respond(route):
@@ -20,7 +20,6 @@ def check(browser, device, mode, url):
         if name == 'demo':
             route.fulfill(json={'remainingMs': 60000})
         elif name == 'transcribe':
-            uploads.append(route.request.post_data_buffer)
             route.fulfill(json={'text': 'Make it blue.'})
         else:
             route.abort()
@@ -39,6 +38,13 @@ def check(browser, device, mode, url):
             });"""))
     page.goto(url, wait_until='networkidle')
     page.evaluate("""mode => {
+      // WebKit can omit Blob request bodies from Playwright's network events.
+      // Inspect the WAV header at the fetch boundary in both engines.
+      const send = window.fetch;
+      window.fetch = function(url, options) {
+        if (url === '/api/transcribe') window.upload = options.body;
+        return send.call(window, url, options);
+      };
       if (mode === 'legacy') Object.defineProperty(window, 'AudioWorkletNode', {value: undefined});
       navigator.mediaDevices.getUserMedia = async () => {
         if(mode === 'denied') throw new DOMException('blocked', 'NotAllowedError');
@@ -76,7 +82,7 @@ def check(browser, device, mode, url):
         }""", base64.b64encode(sample.read_bytes()).decode())
         expect(page.locator('.breadboard figcaption')).to_contain_text('1.8 mA', timeout=8000)
         assert calls == ['demo', 'transcribe']
-        assert struct.unpack_from('<I', uploads[0], 24)[0] == 16000
+        assert page.evaluate('async () => new DataView(await upload.arrayBuffer()).getUint32(24, true)') == 16000
         button('End').tap()
         expect(button('Tap to talk')).to_be_visible()
         assert page.evaluate("track.readyState === 'ended'")
@@ -93,6 +99,16 @@ if __name__ == '__main__':
     with sync_playwright() as p:
         browser = p.webkit.launch() if args.webkit else p.chromium.launch(
             executable_path=shutil.which('google-chrome') or shutil.which('chromium'))
+        url = 'https://clitronic.vercel.app/' if args.production else 'http://localhost:3000/'
+        failures = []
         for mode in ['denied', 'blocked', 'legacy', 'stalled', 'normal']:
-            check(browser, p.devices['iPhone 13'], mode, 'https://clitronic.vercel.app/' if args.production else 'http://localhost:3000/')
+            try:
+                check(browser, p.devices['iPhone 13'], mode, url)
+            except Exception as exc:
+                line = next(f.lineno for f in traceback.extract_tb(exc.__traceback__) if f.name == 'check')
+                print(f'::error title=Recovery::{mode} {type(exc).__name__} at line {line}', flush=True)
+                failures.append(mode)
+                traceback.print_exc()
         browser.close()
+        if failures:
+            raise SystemExit(f'Failed recovery cases: {failures}')
