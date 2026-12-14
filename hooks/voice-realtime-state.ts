@@ -9,7 +9,7 @@ export type VoiceStartAttempt = {
   controller: AbortController;
 };
 
-export type VoiceEvent = { id: string } & (
+export type VoiceEvent = { id: string; guided?: boolean } & (
   { type: 'started' | 'stopped' | 'failed' } | { type: 'completed'; transcript: string }
 );
 

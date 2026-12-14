@@ -117,5 +117,14 @@ test('the suggested voice journey has matching local speech clips', async () => 
     assert.ok(file);
     assert.ok(statSync('public' + file).size > 1024);
   }
+  for (const color of ['red', 'green', 'blue'] as const) {
+    for (const ohms of [330, 1000] as const) {
+      for (const step of [null, 0, 1, 2, 3, 4, 5]) {
+        const file = demoAudio(buildCaption({ color, ohms, step }));
+        assert.ok(file);
+        assert.ok(statSync('public' + file).size > 1024);
+      }
+    }
+  }
   assert.equal(demoAudio("What's an ESP32?"), null);
 });

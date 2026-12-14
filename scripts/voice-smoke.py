@@ -51,16 +51,11 @@ def check(url):
                             "/voice/hello.mp3", "/voice/blue.mp3"):
                     mark(f"{path} returned HTTP {result.status}")
                 print(path, result.status, flush=True)
-                if path == "/api/transcribe" and result.status >= 400:
-                    messages = {
-                        "Voice service credentials were rejected.": "Provider credentials rejected",
-                        "The voice service denied access.": "Provider access denied",
-                        "The transcription model is unavailable.": "Model unavailable",
-                        "The voice service rejected the recording.": "Provider rejected audio",
-                        "OpenAI is temporarily unavailable. Please try again.": "Provider unavailable",
-                        "Could not transcribe this recording.": "Unclassified transcription error",
-                    }
-                    mark(messages.get(result.json().get("error"), "Transcription failed"))
+                if path == "/api/transcribe":
+                    if result.headers.get("x-clitronic-mode") == "guided":
+                        mark("Guided LED recognition")
+                    elif result.ok:
+                        mark("Provider transcription")
                 calls.append((path, result.status))
 
         def button(name):

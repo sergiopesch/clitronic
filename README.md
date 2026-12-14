@@ -37,6 +37,13 @@ These controls use a fixed 5 V demonstration with assumed LED drops of 2 V for r
 2.2 V for green and 3.2 V for blue. The browser handles the commands after transcription.
 Open-ended questions still go through the usual chat flow.
 
+If the transcription service rejects its credentials or becomes unavailable, the timer
+switches to **Guided LED**. Keep using short English commands like “Make it blue,”
+“Make it brighter,” “Show the circuit” and “End session.” This mode uses a small
+[SoundSwallower](https://github.com/ReadAlongs/SoundSwallower) recognizer on the server.
+It only understands the LED demo controls. General questions and the separate recording
+option require a working provider key.
+
 To ask your own question, choose **Tap to talk** on the home screen, allow microphone
 access and pause when you finish speaking. Try these questions in sequence.
 
@@ -102,8 +109,8 @@ and the same server key. The server accepts WebM, MP4 and WAV audio up to 4 MiB.
 ## How a live answer works
 
 1. The browser starts a signed demo window at `/api/demo` and sends individual speech
-   turns over HTTPS to `/api/transcribe`. The greeting and the two suggested blue LED
-   replies use bundled AI speech. Only transcription uses credits for those commands.
+   turns over HTTPS to `/api/transcribe`. The greeting and fixed LED replies use
+   bundled AI speech. Only provider transcription uses credits for those commands.
 2. The app uses the completed transcript and recent conversation context to answer the
    question. [LED calculations](./lib/ai/led.ts) handle simple, unambiguous indicator circuits.
    [The chat route](./app/api/chat/route.ts) handles other questions, including photo requests

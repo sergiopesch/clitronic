@@ -1,3 +1,4 @@
+import { guidedCommand } from '@/lib/ai/guided-voice';
 import { paidWindow } from '@/app/api/demo/window';
 import OpenAI, { toFile } from 'openai';
 import { extractClientIp } from '@/app/api/chat/client-ip';
@@ -83,6 +84,19 @@ async function readAudio(req: Request): Promise<File | Response> {
   }
 }
 
+async function recognizeLed(file: File, signal: AbortSignal) {
+  if (signal.aborted) return cancelled();
+  try {
+    const text = await guidedCommand(Buffer.from(await file.arrayBuffer()));
+    if (signal.aborted) return cancelled();
+    const response = text ? json({ text }) : json({ error: 'Try a short LED command.' }, 422);
+    response.headers.set('X-Clitronic-Mode', 'guided');
+    return response;
+  } catch {
+    return json({ error: 'Guided voice unavailable.' }, 502);
+  }
+}
+
 export async function POST(req: Request) {
   if (!isTrustedBrowserRequest(req))
     return json({ error: 'Cross-site requests are not allowed.' }, 403);
@@ -93,10 +107,12 @@ export async function POST(req: Request) {
   const file = await readAudio(req);
   if (req.signal.aborted) return cancelled();
   if (file instanceof Response) return file;
+  const mode = file.type === 'audio/wav' && req.headers.get('X-Clitronic-Mode');
   try {
-    const client = createOpenAIClient();
     const signal = paidWindow(req);
     if (signal instanceof Response) return signal;
+    if (mode === 'guided') return recognizeLed(file, signal);
+    const client = createOpenAIClient();
     const transcript = await client.audio.transcriptions.create(
       {
         file,
@@ -125,6 +141,14 @@ export async function POST(req: Request) {
     // Public diagnostics are limited to fixed categories. Never return the SDK
     // message, which may contain credentials or details of the audio request.
     if (error instanceof OpenAI.APIError) {
+      if (
+        mode === 'live' &&
+        (error instanceof OpenAI.APIConnectionError ||
+          (error.status && ([401, 403, 404].includes(error.status) || error.status >= 500)))
+      ) {
+        const signal = paidWindow(req);
+        return signal instanceof Response ? signal : recognizeLed(file, signal);
+      }
       if (error.status === 401)
         return json({ error: 'Voice service credentials were rejected.' }, 503);
       if (error.status === 403) return json({ error: 'The voice service denied access.' }, 403);

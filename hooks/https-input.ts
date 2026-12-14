@@ -29,6 +29,7 @@ export async function openHttpsInput(
   let closed = false;
   let pending: AbortController | undefined;
   let item = '';
+  let guided = false;
   const ready = () => !closed && track.readyState === 'live';
   const active = () => ready() && track.enabled && !track.muted && !document.hidden;
 
@@ -61,6 +62,7 @@ export async function openHttpsInput(
     try {
       const response = await fetch('/api/transcribe', {
         method: 'POST',
+        headers: { 'X-Clitronic-Mode': guided ? 'guided' : 'live' },
         body: audio,
         signal: job.signal,
       });
@@ -73,6 +75,7 @@ export async function openHttpsInput(
         onFailure('Voice transcription is unavailable. Please try again.');
         return;
       }
+      guided = response.headers.get('X-Clitronic-Mode') === 'guided';
       const data: unknown = await response.json();
       if (!current()) return;
       if (
@@ -89,9 +92,10 @@ export async function openHttpsInput(
         type: 'completed',
         id,
         transcript: data.text,
+        guided,
       });
     } catch {
-      if (current()) onEvent({ type: 'failed', id });
+      if (current()) onEvent({ type: 'failed', id, guided });
     } finally {
       window.clearTimeout(timeout);
       if (pending === job) pending = undefined;

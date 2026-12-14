@@ -45,7 +45,7 @@ export function ConversationShell() {
   // Keep the last visual while the user is talking. A real question clears it
   // on submission, while local controls never need a second chat request.
   const onFinalTranscript = useCallback(
-    ({ raw, cleaned }: { raw: string; cleaned: string }) => {
+    ({ raw, cleaned, guided }: { raw: string; cleaned: string; guided: boolean }) => {
       switch (voiceCommand(cleaned)) {
         case 'repeat':
           return displayedResponse ?? (build ? buildResponse(build) : null);
@@ -62,7 +62,12 @@ export function ConversationShell() {
           reset();
           return null;
       }
-      return submit({ text: cleaned, inputMode: 'voice', transcriptMeta: { raw, cleaned } });
+      return submit({
+        text: cleaned,
+        guided,
+        inputMode: 'voice',
+        transcriptMeta: { raw, cleaned },
+      });
     },
     [build, displayedResponse, reset, submit]
   );
@@ -253,7 +258,8 @@ export function ConversationShell() {
                 role="timer"
                 aria-label={seconds + ' seconds of live voice left'}
               >
-                Live · {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
+                {voice.guided ? 'Guided LED' : 'Live'} · {Math.floor(seconds / 60)}:
+                {String(seconds % 60).padStart(2, '0')}
               </div>
             )}
             {showRecorder ? (

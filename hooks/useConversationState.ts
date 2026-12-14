@@ -20,6 +20,7 @@ type SubmitInput = {
   text: string;
   inputMode: 'voice';
   transcriptMeta?: TranscriptMeta;
+  guided?: boolean;
 };
 
 const RATE_LIMIT_KEY =
@@ -75,6 +76,7 @@ export function useConversationState() {
       text,
       inputMode,
       transcriptMeta,
+      guided,
     }: SubmitInput): Promise<StructuredResponse | null> => {
       const question = text.trim();
       if (!question || activeRef.current) return null;
@@ -91,6 +93,10 @@ export function useConversationState() {
         setBuild(next);
         showResponse(response);
         return response;
+      }
+      if (guided) {
+        setError('Try “show me the LED build” to restart guided voice.');
+        return null;
       }
       setBuild(null);
       const controller = new AbortController();

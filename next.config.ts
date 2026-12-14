@@ -5,6 +5,13 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   typedRoutes: true,
+  serverExternalPackages: ['soundswallower'],
+  outputFileTracingIncludes: {
+    '/api/transcribe': [
+      './node_modules/soundswallower/model/en-us/**/*',
+      './node_modules/soundswallower/soundswallower.node.wasm',
+    ],
+  },
   outputFileTracingRoot: __dirname,
   turbopack: {
     root: __dirname,

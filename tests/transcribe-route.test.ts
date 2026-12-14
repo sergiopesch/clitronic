@@ -149,3 +149,27 @@ test('provider errors distinguish rejected credentials, model access and bad aud
     assert.doesNotMatch(await response.text(), /private/);
   }
 });
+
+test('live voice can recover an LED command after credential rejection without retrying paid transcription', async (t) => {
+  const { readFileSync } = await import('node:fs');
+  const audio = readFileSync('tests/fixtures/make-it-blue.wav');
+  const provider = t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ error: { message: 'rejected' } }, { status: 401 })
+  );
+  const mode = { 'X-Clitronic-Mode': 'live' };
+  const response = await POST(request(audio, 'audio/wav', mode));
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('X-Clitronic-Mode'), 'guided');
+  assert.match((await response.json()).text, /make it blue/);
+  mode['X-Clitronic-Mode'] = 'guided';
+  assert.equal((await POST(request(audio, 'audio/wav', mode))).status, 200);
+  audio.fill(0, 44);
+  assert.equal((await POST(request(audio, 'audio/wav', mode))).status, 422);
+  assert.equal((await POST(request(audio, 'audio/wav', { ...mode, cookie: '' }))).status, 410);
+  assert.equal(
+    provider.mock.calls.filter((call) =>
+      String(call.arguments[0]).endsWith('/audio/transcriptions')
+    ).length,
+    1
+  );
+});

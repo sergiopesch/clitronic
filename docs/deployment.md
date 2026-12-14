@@ -88,5 +88,14 @@ address. The OpenAI safety identifier uses an HMAC of the best available client 
 Run `python3 scripts/voice-smoke.py` with Playwright and Chrome or Chromium installed against
 the local production build. The optional `--production` switch targets the public deployment.
 The manual **Production voice check** workflow runs the same check in Chrome. The synthetic
-fixture says “Please make it blue.” A successful run uses one short transcription and no
-chat or speech synthesis calls. Check the one-minute expiry separately with a fresh browser.
+fixture says “Please make it blue.” The test verifies the greeting, timer, microphone input,
+blue LED, 1.8 mA display, spoken reply and End control without chat or speech synthesis calls.
+Check the one-minute expiry separately with a fresh browser.
+
+Check the workflow annotations for **Provider transcription** or **Guided LED recognition**.
+The second means only the fixed LED demo was verified. Check the production
+`OPENAI_API_KEY`, model access and provider status before testing general questions.
+Replace a rejected key in Vercel’s Production environment and redeploy. Never put the
+key in a browser, workflow log or issue. The guided fallback processes short mono WAV
+commands on the server using bundled English acoustic data and obeys the same signed
+window and IP limits. Subsequent guided commands skip the provider for that connection.

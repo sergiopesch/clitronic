@@ -41,6 +41,7 @@ type UseVoiceInteractionOptions = {
   onFinalTranscript?: (payload: {
     raw: string;
     cleaned: string;
+    guided: boolean;
   }) => StructuredResponse | null | Promise<StructuredResponse | null>;
   onInterrupt?: () => void;
   claim: (signal: AbortSignal) => Promise<void>;
@@ -95,6 +96,7 @@ export function useVoiceInteraction({
   claim,
 }: UseVoiceInteractionOptions) {
   const [voiceState, setVoiceState] = useState<VoiceState>('idle');
+  const [guided, setGuided] = useState(false);
   const [finalTranscript, setFinalTranscript] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [speechWarning, setSpeechWarning] = useState<string | null>(null);
@@ -229,7 +231,7 @@ export function useVoiceInteraction({
   );
 
   const finalizeTurn = useCallback(
-    async (itemId: string, transcript: string) => {
+    async (itemId: string, transcript: string, guidedOnly = false) => {
       if (!isActiveVoiceTurn(turnTrackerRef.current, itemId)) return;
       const raw = transcript.trim();
       const cleaned = cleanTranscriptLight(raw);
@@ -241,7 +243,7 @@ export function useVoiceInteraction({
 
       setVoiceState('processing');
       try {
-        const structured = await onFinalTranscript({ raw, cleaned });
+        const structured = await onFinalTranscript({ raw, cleaned, guided: guidedOnly });
         if (!structured) finishTurn(itemId);
         else return await playSpeechForTurn(itemId, structured);
       } catch {
@@ -366,8 +368,14 @@ export function useVoiceInteraction({
 
       if (!event.id || !completeVoiceTurn(turnTrackerRef.current, event.id)) return;
       clearTranscriptTimer();
-      if (event.type === 'failed') setError('I could not transcribe that turn. Please try again.');
-      void finalizeTurn(event.id, event.type === 'completed' ? event.transcript : '');
+      setGuided(!!event.guided);
+      if (event.type === 'failed')
+        setError(
+          event.guided
+            ? 'LED commands only. Try “make it blue.”'
+            : 'I could not transcribe that turn. Please try again.'
+        );
+      void finalizeTurn(event.id, event.type === 'completed' ? event.transcript : '', event.guided);
     },
     [beginTurn, clearTranscriptTimer, finalizeTurn, finishTurn]
   );
@@ -453,6 +461,7 @@ export function useVoiceInteraction({
     const clearedState = createVoiceTeardownSnapshot();
     setInputLevel(clearedState.inputLevel);
     setOutputLevel(clearedState.outputLevel);
+    setGuided(false);
     setFinalTranscript(clearedState.finalTranscript);
     setSessionReady(clearedState.sessionReady);
 
@@ -648,6 +657,7 @@ export function useVoiceInteraction({
   }, [stopCapture, releaseMicrophone]);
 
   return {
+    guided,
     sessionReady,
     voiceState,
     isMuted: isMicMuted,
