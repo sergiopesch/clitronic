@@ -1,0 +1,20 @@
+name: Production voice check
+
+# Manual only. A run submits one short synthetic spoken command for transcription.
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  voice:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install browser test driver
+        run: python3 -m pip install playwright==1.56.0
+      - name: Check production in Chrome with a simulated microphone
+        run: python3 scripts/voice-smoke.py --production
