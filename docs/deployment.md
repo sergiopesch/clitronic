@@ -6,7 +6,7 @@ with `npm start` behind HTTPS.
 
 ## Runtime requirements
 
-**Play example** needs the bundled assets only. It does not exercise server credentials.
+**How it works → Play example** needs the bundled assets only. It does not exercise server credentials.
 For live and recorded questions, configure the following in the server's secret store.
 
 - `OPENAI_API_KEY` enables live session creation, recorded transcription, model answers and
@@ -57,7 +57,7 @@ and startup. GitHub CI checks pushes and pull requests targeting `main` and `mas
 1. In preview, verify example playback and seeking without microphone access. On a
    permission-enabled device start live voice from the example, ask a follow-up, enable captions,
    interrupt and replay a reply, then end the session. Check that the microphone closes.
-2. Verify the greeting plays and the live countdown starts. Ask two questions and
+2. Confirm voice opens directly to listening with no example or greeting. Verify the countdown. Ask two questions and
    check for one transcription per pause. Mute, end and verify microphone release. Then
    disable AudioWorklet. Check automatic live capture through the backup processor.
    Disable both processors to test manual recording, discard, send and the single-question
@@ -89,7 +89,7 @@ address. The OpenAI safety identifier uses an HMAC of the best available client 
 Run `python3 scripts/voice-smoke.py` with Playwright and Chrome or Chromium installed against
 the local production build. The optional `--production` switch targets the public deployment.
 The manual **Production voice check** workflow runs the same check in Chrome. The synthetic
-fixture says “Please make it blue.” The test verifies the greeting, timer, microphone input,
+fixture says “Please make it blue.” The test verifies silent startup, timer, microphone input,
 blue LED, 1.8 mA display, spoken reply and End control without chat or speech synthesis calls.
 It then taps the blink and rate controls to verify the 1 Hz and 2 Hz traces and spoken
 replies. After ending the session, it checks the half-hertz and steady states by touch
@@ -112,13 +112,18 @@ It fails on guided recognition. Run locally with `python3 scripts/mobile-voice.p
 or add `--webkit` after installing Playwright WebKit. Emulation supplies an audio
 track. Check hardware permissions, the silent switch and Bluetooth on a real phone.
 
-The same workflow checks five recovery cases with API calls intercepted in the test.
+The same workflow checks seven recovery cases with API calls intercepted in the test.
 Choose **webkit-recovery** to run only these checks without any billable requests.
 Run `python3 scripts/mobile-recovery.py` locally. This covers permission denial, blocked
 or missing AudioWorklet, a processor that never delivers samples, and normal capture.
-A brief microphone interruption during each live case must recover. No API key is needed.
+A brief microphone interruption during each live case must recover. Two more cases hold
+the demo response until the first question finishes, then check upload and cancellation.
+The permission-denied check also exercises all three simulations without an API call. No API key is needed.
 
 The live path waits for the first audio frame before claiming the signed minute.
-Pre-session frames are discarded. The greeting downloads during the permission prompt.
+After the mic is ready, the first question can be captured locally while the session request
+is in flight. Upload waits for authorization. Cancel, failure and expiry discard pending audio.
+Compare tap-to-listening separately from question onset to caption and answer playback.
+The ESP32 fixture includes 5.7 seconds of audio. Playwright timing includes browser automation.
 A completed turn is sent as 16 kHz mono PCM in a WAV container on standard mobile devices.
 The compatibility path uses ScriptProcessorNode only when needed and available.

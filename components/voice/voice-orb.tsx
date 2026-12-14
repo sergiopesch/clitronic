@@ -4,48 +4,49 @@ import Image from 'next/image';
 import { memo, useId } from 'react';
 import type { CSSProperties, ReactNode, Ref } from 'react';
 
-// Each strand leaves the edge of the orb at the same height. Three families
-// of curves move independently, with the audio level scaling the whole wave.
-function strands(count: number, bend: number, tilt: number) {
-  return Array.from({ length: count }, (_, index) => {
-    const t = (index * 2) / (count - 1) - 1;
-    const h = Math.round(bend * t);
-    const apex = h + tilt;
-    const tail = -h - tilt * 1.8;
-    const crest = 250 + Math.round(tilt * 0.72 + t * 15);
-    const path = `M0 0 C103 0 114 ${apex} ${crest} ${apex} S${455 + tilt} ${tail} 620 ${tail}`;
-    return <path key={index} d={path} opacity={0.94 - Math.abs(t) * 0.35} />;
+// Each family converges along a bright crest. Reuse the static paths,
+// scaling only the parent layer as the audio level changes.
+function strands(bend: number, tilt: number) {
+  return Array.from({ length: 16 }, (_, i) => {
+    const t = i / 15;
+    const y = Math.round(bend * (1 - t * 1.4));
+    const trough = Math.round(-y * 0.86 + tilt);
+    const x = Math.round(188 + tilt * 1.6 + t * 34);
+    const d = `M0 0 C82 0 ${x - 76} ${y} ${x} ${y} S${x + 145} ${trough} ${x + 226} ${trough} S${x + 372} ${y} ${x + 462} ${y}`;
+    return (
+      <path
+        key={i}
+        d={d}
+        opacity={i === 0 ? 1 : 0.63 - 0.47 * t}
+        strokeWidth={i === 0 ? 2.8 : 0.89}
+        strokeDasharray={i === 0 ? '0.5 6' : i % 3 === 0 ? '1 3' : undefined}
+      />
+    );
   });
 }
-
-const ribbons = [strands(15, 131, 0), strands(14, 56, -19), strands(11, 12, 54)];
-
+const ribbons = [strands(-108, 7), strands(116, 37), strands(55, -26)];
 const Signal = memo(function Signal({ right }: { right: boolean }) {
   const id = useId();
   return (
     <svg
       aria-hidden="true"
       className={right ? 'signal signal-right' : 'signal signal-left'}
-      viewBox="0 -180 600 360"
+      viewBox="0 -150 600 300"
       preserveAspectRatio="none"
       fill="none"
     >
       <defs>
-        <linearGradient id={id} x1="0%" x2="100%">
-          <stop stopColor={right ? '#aaffff' : '#8beaff'} />
-          <stop offset=".15" stopColor={right ? '#00ffff' : '#00c8ff'} />
-          <stop offset=".63" stopColor={right ? '#00d4f9' : '#009aff'} />
-          <stop offset="1" stopColor="#0077e6" stopOpacity=".32" />
+        <linearGradient id={id}>
+          <stop stopColor="#caffff" />
+          <stop offset=".22" stopColor={right ? '#00ffff' : '#00abff'} />
+          <stop offset=".6" stopColor={right ? '#009aff' : '#008cff'} />
+          <stop offset="1" stopColor="#0163ff" stopOpacity=".34" />
         </linearGradient>
       </defs>
       <g stroke={`url(#${id})`} strokeLinecap="round">
-        <g strokeDasharray="0.55 5.4" strokeWidth="1.25">
-          {ribbons[0]}
-        </g>
-        <g strokeDasharray="0.65 2.4" strokeWidth="0.8">
-          {ribbons[1]}
-        </g>
-        <g strokeWidth="0.78">{ribbons[2]}</g>
+        {ribbons.map((group, i) => (
+          <g key={i}>{group}</g>
+        ))}
       </g>
     </svg>
   );
@@ -90,7 +91,8 @@ export function VoiceOrb({
           <span className="orb-sphere">
             <span className="orb-glow">
               <Image
-                src="/voice-orb.webp"
+                src="/core.webp"
+                unoptimized
                 alt=""
                 fill
                 sizes="(max-width: 700px) 54vw, 380px"

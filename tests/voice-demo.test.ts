@@ -10,13 +10,17 @@ import { resistorBands, ledCurrent, redLedCircuit } from '@/lib/ui/led-circuit';
 import { LedExample } from '@/components/voice/led-example';
 import { maybeBuildLedResistorFallback } from '@/lib/ai/led';
 
-test('the demo opens with voice, touch and the example without starting audio', () => {
+test('a clean voice session offers optional labs and keeps the walkthrough inside help', () => {
   const html = renderToStaticMarkup(createElement(ConversationShell));
   assert.match(html, /aria-label="Clitronic"/);
   assert.match(html, /Tap to talk/);
   assert.match(html, /Play example/);
-  assert.match(html, /Try by touch/);
-  assert.equal(html.match(/<button\b/g)?.length, 3);
+  assert.match(html, /Learn electronics/);
+  assert.match(html, /LED circuit/);
+  assert.match(html, /Ohm’s law/);
+  assert.match(html, /Waveforms/);
+  assert.doesNotMatch(html, /class="breadboard|hello.mp3|Make it blue/);
+  assert.equal(html.match(/<button\b/g)?.length, 7);
   assert.doesNotMatch(
     html,
     /<(?:form|input|textarea|nav|audio)\b|contenteditable|project|workbench/i

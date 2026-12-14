@@ -17,32 +17,19 @@ import { HighlightValues } from './led-example';
 type Props = {
   build: Build;
   caption?: string;
-  intro?: boolean;
   onCommand?: (phrase: string) => void;
   touchOnly?: boolean;
 };
 
-export const LedBench = memo(function LedBench({
-  build,
-  caption,
-  intro,
-  onCommand,
-  touchOnly,
-}: Props) {
+export const LedBench = memo(function LedBench({ build, caption, onCommand, touchOnly }: Props) {
   return (
     <section
       className="spoken-build"
-      aria-label="LED example"
-      data-intro={(intro && !!onCommand) || undefined}
+      aria-label="LED circuit"
+      data-intro={!!onCommand || undefined}
     >
       <p aria-live="polite">
-        {intro ? (
-          <>
-            Turn this LED <strong>blue</strong> with your voice.
-          </>
-        ) : (
-          <HighlightValues text={caption ?? buildCaption(build)} />
-        )}
+        <HighlightValues text={caption ?? buildCaption(build)} />
       </p>
       <BuildDiagram build={build} scope />
       {onCommand && (

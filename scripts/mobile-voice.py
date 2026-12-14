@@ -5,6 +5,7 @@ import base64
 import os
 import re
 import shutil
+import time
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -52,8 +53,12 @@ def check(url, webkit):
           };
         }""")
         mark("Starting microphone")
+        started = time.monotonic()
         button('Tap to talk').tap()
-        expect(button('Stop speaking')).to_be_visible(timeout=16000)
+        expect(page.get_by_text('Listening…', exact=True)).to_be_visible(timeout=9000)
+        mark(f'Tap to listening {time.monotonic()-started:.2f}s')
+        assert not page.locator('.breadboard, .experiment').count()
+        assert not button('Stop speaking').count()
         button('Captions').tap()
         expect(page.get_by_text('Listening…', exact=True)).to_be_visible(timeout=11000)
         mark("Listening for question")
@@ -64,9 +69,12 @@ def check(url, webkit):
           source.connect(dest);
           source.start(mic.currentTime + 0.1);
         }""", base64.b64encode(sample.read_bytes()).decode())
+        sent = time.monotonic()
         captions = page.locator('.voice-captions')
         expect(captions).to_contain_text(re.compile(r'ESP[ -]?32', re.I), timeout=22000)
+        mark(f'Question onset to caption {time.monotonic()-sent:.2f}s')
         expect(button('Stop speaking')).to_be_visible(timeout=25000)
+        mark(f'Question onset to answer playback {time.monotonic()-sent:.2f}s')
         expect(captions).to_contain_text(re.compile(r'3[.,]3|divider|level shift', re.I))
         assert calls == [(path, 200, None) for path in
                          ['/api/demo', '/api/transcribe', '/api/chat', '/api/speech']]

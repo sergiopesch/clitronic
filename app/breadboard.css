@@ -343,16 +343,6 @@
   gap: 0.45rem;
   margin-top: 0.6rem;
 }
-.voice-demo .home-actions {
-  gap: clamp(0.6rem, 4vw, 2.5rem);
-}
-.home-actions .voice-action {
-  font-size: clamp(0.92rem, min(2.6svh, 4.2vw), 1.42rem);
-}
-.home-actions .voice-action svg {
-  width: 1.4em;
-  height: 1.4em;
-}
 @media (max-height: 780px) {
   .voice-demo:has(.spoken-build) {
     --gap: 0.3rem;

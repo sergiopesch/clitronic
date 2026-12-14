@@ -16,8 +16,8 @@ def microphone(path):
     with wave.open(str(fixture)) as source, wave.open(str(path), "wb") as output:
         output.setparams(source.getparams())
         silence = bytes(2 * source.getframerate())
-        # Leave room for the initial greeting and keep the mic live after the command.
-        output.writeframes(silence * 8)
+        # Allow time to connect and keep the mic live after the command.
+        output.writeframes(silence * 3)
         output.writeframes(source.readframes(source.getnframes()))
         output.writeframes(silence * 60)
 
@@ -69,13 +69,14 @@ def check(url):
         page.wait_for_load_state("load", timeout=12000)
         mark("Starting the microphone")
         button("Tap to talk").click()
-        expect(button("Stop speaking")).to_be_visible(timeout=12000)
+        expect(page.get_by_text('Listening…', exact=True)).to_be_visible(timeout=12000)
+        assert not page.locator('.breadboard, .experiment').count()
         expect(page.get_by_role("timer")).to_be_visible()
-        mark("Greeting and timer started")
+        mark("Listening without a greeting or example")
         expect(page.locator(".breadboard figcaption")).to_contain_text("1.8 mA", timeout=22000)
         expect(button("Stop speaking")).to_be_visible()
         assert calls.count(("/api/transcribe", 200)) == 1
-        assert ("/voice/hello.mp3", 200) in calls
+        assert ("/voice/hello.mp3", 200) not in calls
         assert ("/voice/blue.mp3", 200) in calls
         assert not any(path in ("/api/speech", "/api/chat") for path, _ in calls)
         mark("Blue LED and speech verified")
@@ -91,10 +92,10 @@ def check(url):
         expect(page.locator(".breadboard figcaption")).to_contain_text("1.8 mA peak")
         mark("Live blink, scope and rate change verified")
         button("End").click()
-        expect(button("Play example")).to_be_visible()
+        expect(button("LED circuit")).to_be_visible()
         before = [path for path, _ in calls if path.startswith("/api/")]
         assert sorted(before) == ["/api/demo", "/api/transcribe"]
-        button("Try by touch").click()
+        button("LED circuit").click()
         button("Make it blink").click()
         button("Slow it down").click()
         expect(page.locator('.breadboard[data-hz="0.5"]')).to_be_visible()

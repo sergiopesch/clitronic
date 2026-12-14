@@ -1,44 +1,48 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Hand, Mic, Play, X } from 'lucide-react';
 import { useDemoWindow } from '@/hooks/useDemoWindow';
-import { welcome, followUp } from '@/lib/ai/demo-audio';
-import { cues } from '@/lib/ui/example';
+import { LabHeader, LabMenu, Experiment } from '@/components/voice/lab';
 import { DEMO_SECONDS } from '@/lib/ai/demo';
 import { Logo } from '@/components/ui/logo';
-import { UIRenderer } from '@/components/ui/ui-renderer';
+import dynamic from 'next/dynamic';
 import { ExamplePlayer } from '@/components/voice/led-example';
 import { useVoiceExample } from '@/hooks/useVoiceExample';
 import { getCanonicalSpeechText } from '@/lib/ai/voice-presentation';
 import { voiceCommand } from '@/lib/ai/voice-commands';
 import { LedBench, TouchBench } from '@/components/voice/led-bench';
 import { buildResponse } from '@/lib/ui/led-build';
-import { RecordQuestion } from '@/components/voice/record-question';
+
 import { VoiceDock } from '@/components/voice/voice-dock';
 import { VoiceOrb } from '@/components/voice/voice-orb';
 import { VoiceTranscriptStrip } from '@/components/voice/voice-transcript-strip';
 import { useConversationState } from '@/hooks/useConversationState';
 import { useVoiceInteraction } from '@/hooks/useVoiceInteraction';
 
+const RecordQuestion = dynamic(() =>
+  import('@/components/voice/record-question').then((m) => m.RecordQuestion)
+);
+const UIRenderer = dynamic(() => import('@/components/ui/ui-renderer').then((m) => m.UIRenderer));
+
 export function ConversationShell() {
   const [session, setSession] = useState<
     'home' | 'touch' | 'live' | 'recorder' | 'recorded' | 'hands-free' | 'resume'
   >('home');
   const continuous = session === 'hands-free';
-  const [greeting, setGreeting] = useState('');
   const [captions, setCaptions] = useState(false);
   const example = useVoiceExample();
   const {
     submit,
     startFromExample,
     build,
+    simulation,
+    runLocal,
     displayedResponse,
     responseKey,
     error,
     guardDailyLimit,
     cancelActiveRequest,
-    clearDisplayedResponse,
     reset,
   } = useConversationState();
 
@@ -90,17 +94,12 @@ export function ConversationShell() {
     !!displayedResponse ||
     !!error ||
     !!voice.error ||
-    voiceState === 'processing';
+    (voiceState === 'processing' && !!voice.finalTranscript && captions);
   const userText = voice.finalTranscript;
-  const agentText = useMemo(
-    () =>
-      captions && displayedResponse && !visibleBuild
-        ? (getCanonicalSpeechText(displayedResponse) ?? '')
-        : captions && !displayedResponse && voiceState === 'speaking'
-          ? greeting
-          : '',
-    [captions, displayedResponse, visibleBuild, voiceState, greeting]
-  );
+  const agentText =
+    captions && displayedResponse && !visibleBuild && !simulation
+      ? (getCanonicalSpeechText(displayedResponse) ?? '')
+      : '';
   const showCaptions = captions && (userText || agentText);
 
   const end = useCallback(() => {
@@ -122,15 +121,12 @@ export function ConversationShell() {
   }
 
   function start() {
-    const first = session === 'home' && !showExample;
-    if (first || showExample) startFromExample(first ? cues.length - 1 : example.cue);
+    if (showExample) startFromExample(example.cue);
     example.close();
-    setGreeting(first ? welcome : followUp);
     setSession('live');
     if (expired || !guardDailyLimit()) return;
     cancelActiveRequest();
-    clearDisplayedResponse();
-    void startCapture(first ? welcome : followUp);
+    void startCapture();
   }
 
   useEffect(() => {
@@ -177,42 +173,84 @@ export function ConversationShell() {
       <Hand /> Try by touch
     </button>
   );
-  const circuit =
-    visibleBuild && !showRecorder ? (
-      <LedBench
-        build={visibleBuild}
-        intro={!displayedResponse && greeting === welcome}
-        caption={
-          displayedResponse ? (getCanonicalSpeechText(displayedResponse) ?? undefined) : undefined
-        }
-        onCommand={sessionReady ? voice.runSuggestion : undefined}
-        touchOnly={voice.isMuted}
-      />
-    ) : null;
+  const home = session === 'home' && !showExample;
+  const select = (command: string) => {
+    runLocal(command);
+    setSession('touch');
+  };
+  const action = sessionReady && !expired && seconds !== null ? voice.runSuggestion : runLocal;
+  const caption = displayedResponse
+    ? (getCanonicalSpeechText(displayedResponse) ?? undefined)
+    : undefined;
+  const circuit = showRecorder ? null : simulation ? (
+    <Experiment
+      sim={simulation}
+      caption={caption}
+      onCommand={action}
+      live={sessionReady && !voice.isMuted}
+    />
+  ) : visibleBuild ? (
+    <LedBench
+      build={visibleBuild}
+      caption={caption}
+      onCommand={action}
+      touchOnly={!sessionReady || voice.isMuted}
+    />
+  ) : null;
   return (
     <main
       className={
-        showExample ? 'voice-demo compact lesson' : compact ? 'voice-demo compact' : 'voice-demo'
+        home
+          ? 'voice-demo landing'
+          : showExample
+            ? 'voice-demo compact lesson'
+            : compact
+              ? 'voice-demo compact'
+              : 'voice-demo'
       }
     >
+      {home && <LabHeader seconds={seconds ?? DEMO_SECONDS} onPlay={playExample} />}
       <div className="voice-scene" data-led={sessionReady ? visibleBuild?.color : undefined}>
-        <h1 aria-label="Clitronic voice demo for electronics">
-          <Logo className="voice-brand" />
-        </h1>
+        {home ? (
+          <h1>
+            Learn electronics <span>by voice</span>
+          </h1>
+        ) : (
+          <h1 aria-label="Clitronic voice demo for electronics">
+            <Logo className="voice-brand" />
+          </h1>
+        )}
         {showExample ? (
           <ExamplePlayer player={example} onTalk={start} />
         ) : session === 'touch' ? (
           <section className="voice-answer demo-complete">
-            <h2>LED playground</h2>
-            <TouchBench initial={null} />
+            {circuit ? (
+              <>
+                <h2>
+                  {simulation
+                    ? simulation.kind === 'ohms'
+                      ? 'Ohm’s law'
+                      : 'Waveforms'
+                    : 'LED circuit'}
+                </h2>
+                {circuit}
+                {!expired && (
+                  <button type="button" className="voice-action" onClick={start}>
+                    <Mic /> Tap to talk
+                  </button>
+                )}
+              </>
+            ) : (
+              <LabMenu onSelect={select} />
+            )}
             <button type="button" onClick={end} className="voice-action end">
               <X /> Close
             </button>
           </section>
-        ) : session === 'home' ? (
+        ) : home ? (
           <>
             {expired ? (
-              <VoiceOrb label="Explore the LED" onClick={() => setSession('touch')}>
+              <VoiceOrb label="Explore simulations" onClick={() => setSession('touch')}>
                 <Hand />
               </VoiceOrb>
             ) : (
@@ -220,29 +258,14 @@ export function ConversationShell() {
                 <Mic />
               </VoiceOrb>
             )}
-            <small className="demo-invite">
+            <p className="invitation">
               {expired
                 ? retry
                   ? 'Live voice returns ' + retry
-                  : 'Live demo ended · Try the circuit by touch'
-                : seconds !== null
-                  ? seconds + 's left in your live demo'
-                  : 'Build a blinking LED · ' + DEMO_SECONDS + 's of AI voice'}
-            </small>
-            <div className="voice-actions home-actions">
-              {!expired && touch}
-              <button
-                type="button"
-                className="voice-action example-launch"
-                onClick={example.toggle}
-              >
-                <svg aria-hidden="true" viewBox="0 0 40 40" fill="none" stroke="currentColor">
-                  <circle cx="20" cy="20" r="18.5" />
-                  <path d="M16 12L28 20L16 28Z" stroke="none" fill="currentColor" />
-                </svg>
-                Play example
-              </button>
-            </div>
+                  : 'Live demo ended · Try a simulation'
+                : 'Ask a question or start a simulation.'}
+            </p>
+            <LabMenu onSelect={select} />
           </>
         ) : voiceState === 'unavailable' && !expired ? (
           <section className="voice-answer demo-complete">
@@ -265,7 +288,13 @@ export function ConversationShell() {
               Mic off.{' '}
               {retry ? 'Live voice returns ' + retry + '.' : 'Keep experimenting by touch.'}
             </p>
-            <TouchBench initial={visibleBuild} />
+            {visibleBuild ? (
+              <TouchBench initial={visibleBuild} />
+            ) : simulation ? (
+              circuit
+            ) : (
+              <LabMenu onSelect={select} />
+            )}
             <button type="button" onClick={playExample} className="voice-action">
               <Play /> Play example
             </button>
@@ -346,17 +375,18 @@ export function ConversationShell() {
                   : 'Pause to send your question to OpenAI'}
               </small>
             )}
-            {!build &&
+            {!circuit &&
               !displayedResponse &&
               !showRecorder &&
               sessionReady &&
-              voiceState === 'listening' &&
+              !expired &&
               !error &&
               !voice.error &&
               !userText && (
-                <p className="mt-4 text-center text-sm text-cyan-100">
-                  Try “show me the LED build”
-                </p>
+                <LabMenu
+                  disabled={seconds === null || voiceState !== 'listening'}
+                  onSelect={voice.runSuggestion}
+                />
               )}
             {(circuit ||
               showCaptions ||

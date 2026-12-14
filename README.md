@@ -1,33 +1,38 @@
 # Clitronic
 
-Clitronic is a voice demo for building electronics. Ask a question aloud. You can turn on
+Clitronic is a voice-first demo for learning electronics. Ask a question aloud. You can turn on
 **Captions** to read along. The reply pairs a short spoken explanation with a visual answer,
 such as a resistor calculation, a pinout or a wiring diagram.
 
 ## Try the demo
 
-Choose **Tap to talk** and allow the microphone. Clitronic speaks first and shows a
-powered LED circuit. Say “Make it blue,” then “Make it brighter.” Watch the resistor
-bands and current change. Say “Make it blink,” then “Blink faster.” The scope below the
-board shows the simulated supply switching between 0 and 5 V. Try “Slow it down,”
-“Stop blinking” or “Show the circuit.” You can tap any suggested phrase while listening
-or during a reply. When provider transcription is available you can ask your own questions.
+Choose **Tap to talk**, allow the microphone and ask your own question as soon as
+**Listening** appears. The session opens silently with no circuit or example in the conversation.
+Try “What is voltage?” or “Show me a square wave.”
 
-The scope sweeps across two seconds. At 1 Hz the LED is on for half a second, then off
+### Simulations
+
+Tap any simulation to explore without microphone access, credentials or API calls. Use
+**Tap to talk** inside a simulation to continue from its current state. In a live session
+you can also say the title or tap a control to interrupt a reply.
+
+- **Ohm’s law** displays an ideal voltage source and resistor. Try “Double the voltage”
+  and then “Double the resistance.” Compare current before and after each change.
+- **Waveforms** plots one second of a sine, square or triangle wave. Try “Double the
+  frequency.” Watch the period shrink while the peak voltage remains the same.
+- **LED circuit** shows a simulated breadboard. Try “Make it blue,” “Make it brighter,”
+  “Make it blink” and “Blink faster.” Watch the resistor bands and current change.
+
+The LED circuit’s scope sweeps across two seconds. At 1 Hz the LED is on for half a second, then off
 for half a second. At 2 Hz each pulse is 250 ms. The displayed peak current flows during
 the high part of the cycle. Blinking comes from the simulated switching supply. The same
 LED and resistor wired to steady 5 V would stay lit. Reduced motion keeps the trace static.
 
-**Try by touch** runs the same circuit without a mic. Tap a suggestion to change the
-circuit and hear the matching bundled reply. Use the voice toggle for silent exploration.
-This mode makes no API requests and works without credentials.
-
 Each browser gets **one 60-second live window every 24 hours**. It starts after microphone
 access and audio setup succeed. The countdown continues if you leave, mute or reload.
-At zero, live capture, playback and pending work stop. Keep the last LED circuit on screen
-and explore by touch. **Play example** stays free and unlimited.
+At zero, live capture, playback and pending work stop. Continue exploring by touch. **Play example** stays free and unlimited.
 
-Choose **Play example** for a 63-second conversation between two AI voices. The example
+Open **How it works** with the question mark and choose **Play example** for a 63-second conversation between two AI voices. The example
 runs without a microphone or an API key. Watch what happens to a red LED on a 5 V supply
 when the series resistor changes from 330 Ω to 1 kΩ. The estimated current falls from
 9.1 mA to 3 mA, assuming a 2 V LED drop. The glow illustrates the difference in current.
@@ -67,12 +72,12 @@ access and pause when you finish speaking. Try these questions in sequence.
 You can interrupt a reply by speaking again. Muting the microphone leaves the answer
 playing. Say “repeat that,” “stop speaking,” “show captions,” “hide captions” or
 “end session.” The app handles these commands after transcription without calling chat.
-**Replay** uses speech synthesis again and keeps the current visual. **End**, Escape or
+**Replay** plays the bundled clip or uses speech synthesis again and keeps the current visual. **End**, Escape or
 hiding the page releases the microphone and clears the conversation.
 
 ### How to speak
 
-Wait for **Listening** and speak normally. Clitronic detects pauses in your browser. Each pause of about 0.8 seconds sends one question through
+Wait for **Listening** and speak normally. Clitronic detects pauses in your browser. A pause of 480 to 720 milliseconds, depending on utterance length, sends one question through
 `/api/transcribe`. Captions arrive after the pause. You can still interrupt an answer,
 mute the mic or say “end the session.” Background noise can trigger a question.
 
@@ -112,7 +117,7 @@ npm ci
 npm run dev -- --hostname localhost --port 3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) and select **Play example**.
+Open [http://localhost:3000](http://localhost:3000) and select a simulation.
 Use the same hostname in the browser and server command so the app's same-origin checks
 succeed.
 
@@ -129,7 +134,7 @@ and the same server key. The server accepts WebM, MP4 and WAV audio up to 4 MiB.
 ## How a live answer works
 
 1. The browser starts a signed demo window at `/api/demo` and sends individual speech
-   turns over HTTPS to `/api/transcribe`. The greeting and fixed LED replies use
+   turns over HTTPS to `/api/transcribe`. Recognized simulation commands use
    bundled AI speech. Only provider transcription uses credits for those commands.
 2. The app uses the completed transcript and recent conversation context to answer the
    question. [LED calculations](./lib/ai/led.ts) handle simple, unambiguous indicator circuits.

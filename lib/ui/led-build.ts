@@ -145,3 +145,24 @@ export function changeBuild(previous: Build | null, transcript: string): Build |
     step: step === lastStep ? lastStep : null,
   };
 }
+
+// Open a board only on an explicit request. A short color or blink command
+// can also start the first simulation when there is no conversation yet.
+export function requestBoard(text: string, firstTurn: boolean) {
+  const phrase = commandPhrase(text).replace(/^(?:can you |could you )/, '');
+  const board = { ...starter, step: lastStep };
+  if (
+    /^(?:(?:what is|what's|explain|show me|open|start|simulate|build) )?(?:(?:a|an|the) )?led(?: circuit| simulation)?$/.test(
+      phrase
+    )
+  )
+    return board;
+  if (/^(?:show me |simulate |build )?(?:a )?blinking led$/.test(phrase))
+    return { ...board, hz: 1 } as const;
+  if (
+    /^(?:make|turn|blink) (?:the led|it)\b/.test(phrase) &&
+    (firstTurn || phrase.includes('the led'))
+  )
+    return changeBuild(board, text);
+  return null;
+}

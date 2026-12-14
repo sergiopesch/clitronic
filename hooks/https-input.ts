@@ -3,7 +3,7 @@ import type { VoiceEvent } from './voice-realtime-state';
 import { connectFrames } from './microphone-frames';
 
 export type VoiceInput = {
-  start: () => void;
+  start: (permission: Promise<void>) => void;
   clear: () => void;
   close: () => void;
   ready: () => boolean;
@@ -28,7 +28,7 @@ export async function openHttpsInput(
   if (document.hidden) throw new Error('Audio unavailable.');
   const track = stream.getAudioTracks()[0];
   const detector = createUtteranceDetector(context.sampleRate, meter);
-  let armed = false;
+  let authorized: Promise<void> | undefined;
   let interrupted: number | undefined;
 
   let closed = false;
@@ -36,7 +36,7 @@ export async function openHttpsInput(
   let item = '';
   let guided = false;
   const ready = () => !closed && track.readyState === 'live';
-  const active = () => armed && ready() && track.enabled && !document.hidden;
+  const active = () => !!authorized && ready() && track.enabled && !document.hidden;
 
   function clear() {
     pending?.abort();
@@ -77,6 +77,8 @@ export async function openHttpsInput(
     const current = () => pending === job && active();
     const timeout = window.setTimeout(() => job.abort(), 14_000);
     try {
+      await authorized;
+      if (!current() || job.signal.aborted) return;
       const response = await fetch('/api/transcribe', {
         method: 'POST',
         headers: { 'X-Clitronic-Mode': guided ? 'guided' : 'live' },
@@ -154,9 +156,9 @@ export async function openHttpsInput(
     ready,
     clear,
     close,
-    start: () => {
+    start: (permission) => {
       clear();
-      armed = true;
+      authorized = permission;
     },
   };
 }

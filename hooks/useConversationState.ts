@@ -1,6 +1,8 @@
 'use client';
 
-import { buildResponse, changeBuild, type Build } from '@/lib/ui/led-build';
+import { buildResponse, changeBuild, requestBoard, type Build } from '@/lib/ui/led-build';
+import { lessons, simulate, type Simulation } from '@/lib/ui/simulations';
+import { commandPhrase } from '@/lib/ai/voice-commands';
 import { buildAt, exampleDescription } from '@/lib/ui/example';
 import { redLedCircuit } from '@/lib/ui/led-circuit';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -37,6 +39,7 @@ function readUsage(previous: Usage | null) {
 }
 
 export function useConversationState() {
+  const [simulation, setSimulation] = useState<Simulation | null>(null);
   const [build, setBuild] = useState<Build | null>(null);
   const [displayedResponse, setDisplayedResponse] = useState<StructuredResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -71,6 +74,42 @@ export function useConversationState() {
     setError(null);
   }, []);
 
+  const runLocal = useCallback(
+    (question: string) => {
+      const lab = simulate(simulation, question);
+      const phrase = commandPhrase(question);
+      if (
+        !build &&
+        !simulation &&
+        /^(?:hello|hi|hey|can you hear me|are you there)$/.test(phrase)
+      ) {
+        const ready: StructuredResponse = {
+          intent: 'mic_check',
+          mode: 'text',
+          ui: null,
+          behavior: null,
+          text: lessons.ready,
+          voice: { spokenSummary: lessons.ready },
+        };
+        showResponse(ready);
+        return ready;
+      }
+      const update = changeBuild(build, question);
+      const next = lab ? null : (update ?? requestBoard(question, contextRef.current.length === 0));
+      const response = lab?.response ?? (next ? buildResponse(next, build) : null);
+      if (response && next && !update && !next.hz && next.color === 'red' && next.ohms === 1000) {
+        response.voice = { spokenSummary: lessons.led };
+      }
+      if (!response) return null;
+      setSimulation(lab?.sim ?? null);
+      setBuild(next);
+      contextRef.current = appendTurn(contextRef.current, question, response);
+      showResponse(response);
+      return response;
+    },
+    [simulation, build, showResponse]
+  );
+
   const submit = useCallback(
     async ({
       text,
@@ -86,19 +125,14 @@ export function useConversationState() {
         return null;
       }
 
-      const next = changeBuild(build, question);
-      if (next) {
-        const response = buildResponse(next, build);
-        contextRef.current = appendTurn(contextRef.current, question, response);
-        setBuild(next);
-        showResponse(response);
-        return response;
-      }
+      const local = runLocal(question);
+      if (local) return local;
       if (guided) {
         setError('Try “show me the LED build” to restart guided voice.');
         return null;
       }
       setBuild(null);
+      setSimulation(null);
       const controller = new AbortController();
       activeRef.current = controller;
       clearDisplayedResponse();
@@ -145,7 +179,7 @@ export function useConversationState() {
         if (activeRef.current === controller) activeRef.current = null;
       }
     },
-    [build, clearDisplayedResponse, guardDailyLimit, showResponse]
+    [runLocal, clearDisplayedResponse, guardDailyLimit, showResponse]
   );
 
   const cancelActiveRequest = useCallback(() => {
@@ -166,12 +200,15 @@ export function useConversationState() {
     cancelActiveRequest();
     contextRef.current = [];
     setBuild(null);
+    setSimulation(null);
     setDisplayedResponse(null);
   }, [cancelActiveRequest]);
 
   return {
     error,
     build,
+    simulation,
+    runLocal,
     responseKey,
     displayedResponse,
     guardDailyLimit,

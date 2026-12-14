@@ -40,10 +40,15 @@ def check(browser, device, mode, url):
     page.evaluate("""mode => {
       // WebKit can omit Blob request bodies from Playwright's network events.
       // Inspect the WAV header at the fetch boundary in both engines.
+      const gate = new Promise(resolve => {window.accept = resolve});
       const send = window.fetch;
       window.fetch = function(url, options) {
         if (url === '/api/transcribe') window.upload = options.body;
-        return send.call(window, url, options);
+        const response = send.call(window, url, options);
+        if (url === '/api/demo' && (mode === 'cancel' || mode === 'pending')) {
+          return response.then(async result => {await gate; return result});
+        }
+        return response;
       };
       if (mode === 'legacy') Object.defineProperty(window, 'AudioWorkletNode', {value: undefined});
       navigator.mediaDevices.getUserMedia = async () => {
@@ -60,11 +65,22 @@ def check(browser, device, mode, url):
         expect(button('Retry live voice')).to_be_visible()
         expect(page.locator('main').get_by_role('alert')).to_contain_text('Microphone')
         button('Try by touch').tap()
+        button('LED circuit').tap()
         button('Make it blink').tap()
         expect(page.locator('[data-hz="1"]')).to_be_visible()
+        button('Close').tap()
+        button('Ohm’s law').tap()
+        button('Double voltage').tap()
+        expect(page.locator('output')).to_contain_text('10 mA')
+        button('Close').tap()
+        button('Waveforms').tap()
+        button('Square wave').tap()
+        button('Double frequency').tap()
+        expect(page.locator('output')).to_contain_text('square · 4 Hz · 250 ms')
         assert calls == []
     else:
-        expect(button('Stop speaking')).to_be_visible(timeout=9000)
+        expect(page.get_by_text('Listening…', exact=True)).to_be_visible(timeout=9000)
+        assert not page.locator('.breadboard, .experiment').count()
         page.evaluate("""async () => {
           Object.defineProperty(track, 'muted', {value: true, configurable: true});
           track.dispatchEvent(new Event('mute'));
@@ -80,10 +96,21 @@ def check(browser, device, mode, url):
           source.connect(dest);
           source.start();
         }""", base64.b64encode(sample.read_bytes()).decode())
-        expect(page.locator('.breadboard figcaption')).to_contain_text('1.8 mA', timeout=8000)
-        assert calls == ['demo', 'transcribe']
-        assert page.evaluate('async () => new DataView(await upload.arrayBuffer()).getUint32(24, true)') == 16000
-        button('End').tap()
+        if mode in ('cancel', 'pending'):
+            expect(page.get_by_text('Transcribing…', exact=True)).to_be_visible(timeout=8000)
+            page.wait_for_timeout(250)
+            assert calls == ['demo']
+            if mode == 'cancel':
+                button('End').tap()
+            page.evaluate('accept()')
+        if mode == 'cancel':
+            page.wait_for_timeout(350)
+            assert calls == ['demo']
+        else:
+            expect(page.locator('.breadboard figcaption')).to_contain_text('1.8 mA', timeout=8000)
+            assert calls == ['demo', 'transcribe']
+            assert page.evaluate('async () => new DataView(await upload.arrayBuffer()).getUint32(24, true)') == 16000
+            button('End').tap()
         expect(button('Tap to talk')).to_be_visible()
         assert page.evaluate("track.readyState === 'ended'")
     assert not errors, errors
@@ -101,7 +128,7 @@ if __name__ == '__main__':
             executable_path=shutil.which('google-chrome') or shutil.which('chromium'))
         url = 'https://clitronic.vercel.app/' if args.production else 'http://localhost:3000/'
         failures = []
-        for mode in ['denied', 'blocked', 'legacy', 'stalled', 'normal']:
+        for mode in ['denied', 'blocked', 'legacy', 'stalled', 'normal', 'pending', 'cancel']:
             try:
                 check(browser, p.devices['iPhone 13'], mode, url)
             except Exception as exc:

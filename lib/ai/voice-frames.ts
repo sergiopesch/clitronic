@@ -3,7 +3,10 @@ import { MAX_RECORDING_BYTES } from './recording';
 // The worklet sends 40 ms mono frames. Keep the onset of short commands but
 // discard surrounding silence and reject clicks and constant background tones.
 const PRE_ROLL = 10;
-const END_PAUSE = 20;
+// Short commands finish sooner. Give longer questions extra room for
+// pauses between clauses, part numbers and measurements.
+const COMMAND_PAUSE = 12;
+const QUESTION_PAUSE = 16;
 const MAX_FRAMES = 750;
 const HEADER = 44;
 
@@ -54,8 +57,9 @@ export function createUtteranceDetector(rate: number, meter?: (rms: number) => v
     }
 
     if (!speaking) return;
-    if (quiet >= END_PAUSE) {
-      const audio = pcmWave(frames.slice(0, -END_PAUSE + 4), rate);
+    const pause = voiced < 12 ? 18 : voiced < 40 ? COMMAND_PAUSE : QUESTION_PAUSE;
+    if (quiet >= pause) {
+      const audio = pcmWave(frames.slice(0, -pause + 4), rate);
       reset();
       return audio;
     }

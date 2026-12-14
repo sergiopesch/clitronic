@@ -1,0 +1,508 @@
+.voice-demo {
+  background: radial-gradient(ellipse at 50% 40%, #03152e80, transparent 65%), #010410;
+}
+.orb-glow {
+  position: absolute;
+
+  inset: -8.5%;
+  width: 117%;
+  height: 117%;
+  mask-image: radial-gradient(closest-side, black 85%, transparent 99%);
+}
+.orb-ripples .lucide-mic rect {
+  fill: currentColor;
+}
+.orb-ripples .lucide-mic {
+  stroke-width: 1.8;
+}
+.signal-field::before,
+.signal-field::after {
+  display: none;
+}
+.voice-demo.landing {
+  --orb: clamp(10rem, min(36svh, 37vw), 24rem);
+  --label: clamp(1.5rem, min(3.9svh, 3vw), 2.65rem);
+  --wave-height: calc(0.96 * var(--orb));
+  padding: max(1rem, env(safe-area-inset-top)) 0 max(1.6rem, env(safe-area-inset-bottom));
+}
+.lab-header {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  padding: 0 3.5vw;
+  color: #e6f3ff;
+  font-size: clamp(0.95rem, 1.47vw, 1.27rem);
+}
+.lab-header .voice-brand {
+  width: clamp(10rem, 17.5vw, 16rem);
+  margin: 0 auto 0 0;
+}
+.lab-header div {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  border-right: 1px solid #4b7a94;
+  padding-right: 1.2em;
+}
+.lab-header div svg {
+  color: #0ef4fc;
+}
+.lab-header > button {
+  min-height: 44px;
+  min-width: 44px;
+  display: grid;
+  place-items: center;
+  color: #9edcff;
+  margin-left: 0.6em;
+}
+.lab-header svg:not(.voice-brand) {
+  width: 1.4em;
+  height: 1.4em;
+  stroke-width: 1.5;
+}
+.lab-header dialog {
+  background: #071224;
+  padding: 1.6rem;
+  margin: auto;
+  border: 1px solid #296091;
+  border-radius: 1.25rem;
+  max-width: min(90vw, 26rem);
+  color: #f1f9ff;
+}
+.lab-header dialog::backdrop {
+  background: #010311dd;
+}
+.lab-header dialog h2 {
+  font-size: 1.4rem;
+  font-weight: 550;
+  margin-bottom: 1rem;
+}
+.lab-header dialog p {
+  font-size: 1rem;
+  line-height: 1.6;
+  color: #c2d9eb;
+  margin-bottom: 0.8rem;
+}
+.lab-header dialog button:first-child {
+  float: right;
+  padding: 0.45rem;
+  margin: -0.35rem;
+}
+.lab-header dialog .voice-action {
+  font-size: 1rem;
+}
+.voice-demo.landing .voice-scene {
+  padding-top: 0;
+}
+.landing h1 {
+  font-size: clamp(2rem, min(4.6vw, 6.65svh), 4.5rem);
+  font-weight: 560;
+  line-height: 1.14;
+  letter-spacing: -0.033em;
+  color: #f7faff;
+  text-align: center;
+  margin-bottom: clamp(1.2rem, 3.45svh, 2.75rem);
+}
+.landing h1 span {
+  color: #06ccff;
+  background: linear-gradient(110deg, #009fff, #0dfdf1);
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.landing .voice-trigger {
+  position: relative;
+}
+.landing .orb-ripples {
+  width: var(--orb);
+  background: transparent;
+}
+.landing .orb-ripples svg {
+  width: 32%;
+  height: 32%;
+  color: white;
+}
+.landing .orb-ripples::before,
+.landing .orb-ripples::after,
+.landing .orb-meter,
+.landing .orb-sphere::after {
+  display: none;
+}
+.landing .orb-sphere {
+  background: #010410;
+  box-shadow:
+    -12px 0 58px #006aff85,
+    13px 1px 46px #00eaff48,
+    0 0 12px #3ffbff80;
+}
+.landing .signal-field {
+  top: calc(0.5 * var(--orb));
+}
+.landing .signal-field::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translateY(-50%);
+  display: block;
+  opacity: 1;
+  width: 100%;
+  height: calc(1.35 * var(--orb));
+  aspect-ratio: auto;
+  background:
+    radial-gradient(circle, #029bfd90 1px, transparent 1.1px) center / 21px 21px,
+    radial-gradient(ellipse at 77% 50%, #0369c430, transparent 34%),
+    radial-gradient(ellipse at 20% 50%, #003eb844, transparent 37%);
+  mask-image: linear-gradient(transparent, #000 26%, #000 74%, transparent);
+}
+.landing .signal {
+  filter: drop-shadow(0 0 4px #009cff);
+}
+.voice-demo.landing .voice-prompt {
+  font-weight: 595;
+  margin-top: clamp(1rem, 2.6svh, 2.2rem);
+  letter-spacing: -0.022em;
+}
+.invitation {
+  color: #99bbda;
+  font-size: clamp(1rem, min(1.94vw, 2.65svh), 1.75rem);
+  margin: 0.24em 1rem 0;
+  text-align: center;
+  line-height: 1.4;
+}
+.lab-menu {
+  width: min(92vw, 84rem);
+  margin-top: clamp(1.5rem, 5svh, 4rem);
+}
+.lab-menu h2 {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+  text-transform: uppercase;
+  letter-spacing: 0.24em;
+  font-weight: 560;
+  color: #aac7e3;
+  font-size: clamp(0.75rem, min(1.48vw, 2.1svh), 1.25rem);
+  margin-bottom: 1em;
+}
+.lab-menu h2::after {
+  content: '';
+  height: 1px;
+  background: linear-gradient(90deg, #6a8eae, #27405a);
+  flex: 1;
+}
+.lab-menu > div {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: clamp(0.5rem, 1.2vw, 1.2rem);
+}
+.lab-menu button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  text-align: left;
+  justify-content: space-between;
+  border: 1px solid #3786bc;
+  border-radius: clamp(0.7rem, 1.15vw, 1.2rem);
+  height: clamp(5.25rem, min(15.4svh, 11vw), 10rem);
+  font-size: clamp(1rem, 1.95vw, 1.67rem);
+  color: #f3f8ff;
+  font-weight: 565;
+  letter-spacing: -0.025em;
+  line-height: 1.16;
+  background: linear-gradient(135deg, #041329, #020a1a);
+  padding: 0 4% 0 48%;
+  transition:
+    border-color 0.18s,
+    transform 0.18s,
+    box-shadow 0.18s;
+}
+.lab-menu button span {
+  position: absolute;
+  inset: 5% 54% 5% 2%;
+  background: url(/diode.webp) center/contain no-repeat;
+  mix-blend-mode: screen;
+}
+.lab-menu button:nth-child(2) span {
+  background-image: url(/resistance.webp);
+}
+.lab-menu button:nth-child(3) span {
+  background-image: url(/scope.webp);
+}
+.lab-menu button svg {
+  width: 1.14em;
+  height: 1.14em;
+  color: #a3d9ff;
+  flex: none;
+}
+.lab-menu button:is(:hover, :focus-visible) {
+  border-color: #45f3ff;
+  box-shadow:
+    0 0 22px #008fff28,
+    inset 0 0 28px #0074ff22;
+}
+.lab-menu button:active {
+  transform: scale(0.98);
+}
+.voice-demo:not(.landing) .lab-menu {
+  max-width: min(100%, 48rem);
+  margin-top: 1.25rem;
+}
+.voice-demo:not(.landing) .lab-menu h2 {
+  font-size: 0.8rem;
+}
+.voice-demo:not(.landing) .lab-menu button {
+  font-size: 1rem;
+  height: 5rem;
+  padding-left: 39%;
+}
+.voice-demo:not(.landing) .lab-menu span {
+  right: 63%;
+}
+.voice-demo:not(.landing):not(.compact) {
+  --orb: min(24svh, 42vw);
+  --gap: 1.2rem;
+  --label: 1.6rem;
+  --secondary: 1rem;
+}
+.experiment {
+  text-align: center;
+  width: 100%;
+}
+.experiment p {
+  font-size: clamp(1rem, 2.6svh, 1.4rem);
+  line-height: 1.35;
+  max-width: 30em;
+  margin: auto;
+  text-wrap: balance;
+}
+.experiment figure {
+  max-width: min(58svh, 100%);
+  margin: 0.8rem auto;
+  background: #061222 radial-gradient(#15558160 1px, transparent 1px) center/14px 14px;
+  border: 1px solid #1d476b;
+  border-radius: 1rem;
+  overflow: hidden;
+}
+.experiment output {
+  display: block;
+  font: 500 clamp(0.9rem, 2.35svh, 1.12rem) monospace;
+  padding: 0.65rem 0;
+  background: #07233b;
+  color: #85f9ff;
+}
+.instrument {
+  width: 100%;
+  font: 16px monospace;
+  fill: #b1d5f8;
+  text-anchor: middle;
+}
+.instrument path {
+  stroke: #36c7ff;
+  stroke-width: 3;
+  fill: none;
+}
+.instrument .grid-wire {
+  stroke: #28435b;
+  stroke-width: 1;
+}
+.instrument .signal-line,
+.instrument .current {
+  stroke: #50ffbe;
+  filter: drop-shadow(0 0 5px #25ff8e90);
+}
+.instrument .current {
+  stroke-dasharray: 5 29;
+  stroke-linecap: round;
+  stroke-width: 5;
+}
+.instrument .load {
+  stroke: #ffba6c;
+}
+.instrument .reading {
+  font-size: 32px;
+  fill: #74ffde;
+}
+.instrument .sweep {
+  stroke-width: 1;
+  opacity: 0.65;
+}
+.experiment .bench-controls > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.experiment .bench-controls small {
+  color: #accfe2;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .instrument .current {
+    animation: flow 2s linear infinite;
+  }
+  @keyframes flow {
+    to {
+      stroke-dashoffset: -340;
+    }
+  }
+  .instrument .sweep {
+    animation: sweep 1s linear infinite;
+  }
+  @keyframes sweep {
+    to {
+      transform: translateX(400px);
+    }
+  }
+  .landing .orb-glow {
+    animation: turn-orb 48s linear infinite;
+  }
+}
+@media (max-width: 740px) {
+  .voice-demo.landing {
+    --orb: clamp(9rem, min(54vw, 30svh), 16rem);
+    --wave-height: calc(0.79 * var(--orb));
+  }
+  .lab-header {
+    font-size: 0.84rem;
+    padding: 0 3vw 0 5vw;
+  }
+  .lab-header div {
+    padding-right: 0.65em;
+    gap: 0.34em;
+  }
+  .lab-header > button {
+    margin-left: 0;
+    font-size: 1rem;
+  }
+  .lab-header .voice-brand {
+    width: min(34vw, 10rem);
+  }
+  .landing h1 {
+    font-size: clamp(1.85rem, min(8.75vw, 5.2svh), 2.8rem);
+    margin-bottom: 4.4svh;
+  }
+  .landing h1 span {
+    display: block;
+  }
+  .landing .signal-field::before {
+    background-size:
+      15px 15px,
+      cover,
+      cover;
+  }
+  .voice-demo .lab-menu {
+    width: 91vw;
+  }
+  .lab-menu h2 {
+    font-size: 0.75rem;
+  }
+  .voice-demo .voice-scene .lab-menu button {
+    height: auto;
+    padding: 0.55rem 0.1rem 0.9rem;
+    display: flex;
+    flex-direction: column;
+    font-size: clamp(0.81rem, 3.7vw, 1.12rem);
+    gap: 0.35rem;
+  }
+  .voice-demo .lab-menu button span {
+    position: static;
+    width: 96%;
+    height: clamp(3.1rem, min(19vw, 9svh), 5.7rem);
+  }
+  .lab-menu button svg {
+    display: none;
+  }
+  .demo-complete .lab-menu {
+    max-width: 100%;
+  }
+}
+@media (max-height: 520px) and (min-width: 600px) {
+  .voice-demo.landing {
+    --orb: 27svh;
+    --label: 1.18rem;
+    padding-block: 0.22rem;
+  }
+  .landing h1 {
+    font-size: 1.45rem;
+    margin-bottom: 0.65rem;
+  }
+  .landing h1 span {
+    display: inline;
+  }
+  .lab-header .voice-brand {
+    width: 8.5rem;
+  }
+  .invitation {
+    font-size: 0.85rem;
+  }
+  .voice-demo.landing .voice-prompt {
+    margin-top: 0.48rem;
+  }
+  .lab-menu {
+    margin-top: 0.65rem;
+  }
+  .lab-menu h2 {
+    display: none;
+  }
+  .voice-demo.landing .voice-scene .lab-menu button {
+    height: 3.6rem;
+    flex-direction: row;
+    padding: 0.25rem 1rem;
+    font-size: 0.9rem;
+  }
+  .voice-demo.landing .lab-menu button span {
+    position: static;
+    height: 100%;
+    width: 35%;
+  }
+}
+
+.lab-menu button:first-child {
+  background:
+    radial-gradient(ellipse at 25% 55%, #003e8955, transparent 52%),
+    linear-gradient(135deg, #041329, #020a1a);
+}
+@media (max-width: 740px) {
+  .lab-menu button:first-child {
+    background-position: center;
+  }
+  .voice-demo.landing .signal {
+    width: 50%;
+    filter: brightness(1.6);
+  }
+  .voice-demo.landing .signal-left {
+    left: calc(3% - var(--orb) / 2);
+  }
+  .voice-demo.landing .signal-right {
+    right: calc(3% - var(--orb) / 2);
+  }
+}
+@media (max-width: 355px) {
+  .lab-header {
+    font-size: 0.75rem;
+  }
+  .voice-demo.landing {
+    --orb: min(47vw, 28svh);
+  }
+}
+
+@media (max-height: 780px) {
+  .voice-demo.compact:has(.experiment) {
+    --orb: min(10svh, 5.4rem);
+    --gap: 0.3rem;
+    --secondary: 0.86rem;
+    padding-block: max(0.6rem, env(safe-area-inset-top)) max(0.8rem, env(safe-area-inset-bottom));
+  }
+  .voice-demo:has(.experiment) .voice-answer {
+    margin-top: 0.4rem;
+    gap: 0.3rem;
+  }
+  .experiment p {
+    font-size: 1rem;
+  }
+  .experiment figure {
+    max-width: min(46svh, 100%);
+    margin: 0.45rem auto;
+  }
+  .experiment output {
+    font-size: 0.83rem;
+    padding: 0.4rem 0;
+  }
+}

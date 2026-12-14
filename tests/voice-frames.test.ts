@@ -28,7 +28,7 @@ test('each pause emits one valid mono WAV with pre-roll at the speech sample rat
       for (let i = 0; i < 50; i++) assert.equal(send(0), undefined);
       for (const value of [650, -1100, 900, -550]) assert.equal(send(value), undefined);
       assert.equal(send(1000), 'start');
-      for (let i = 0; i < 19; i++) assert.equal(send(0), undefined);
+      for (let i = 0; i < 17; i++) assert.equal(send(0), undefined);
       const clip = send(0);
       assert.ok(clip instanceof Blob);
       assert.equal(clip.type, 'audio/wav');
@@ -70,7 +70,20 @@ test('a quiet voice still starts a turn and a steady fan permits the pause', () 
     for (let i = 0; i < 50; i++) assert.equal(send(floor), undefined);
     for (const value of [a, b, a, b]) assert.equal(send(value), undefined);
     assert.equal(send(a), 'start');
-    for (let i = 0; i < 19; i++) assert.equal(send(floor), undefined);
+    for (let i = 0; i < 17; i++) assert.equal(send(floor), undefined);
     assert.ok(send(floor) instanceof Blob);
+  }
+});
+
+test('short fragments tolerate a pause, complete commands end in 480 ms and longer questions in 640 ms', () => {
+  for (const [voiced, pause] of [
+    [7, 18],
+    [24, 12],
+    [56, 16],
+  ]) {
+    const { send } = mic();
+    for (let i = 0; i < voiced; i++) send(i % 2 ? 1400 : 3000);
+    for (let i = 1; i < pause; i++) assert.equal(send(0), undefined);
+    assert.ok(send(0) instanceof Blob);
   }
 });

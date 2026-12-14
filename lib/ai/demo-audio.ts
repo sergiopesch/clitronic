@@ -1,11 +1,7 @@
+import { lessons } from '@/lib/ui/simulations';
 import { buildCaption, lastStep, starter, pulseLines, steadyLine } from '@/lib/ui/led-build';
 
-export const welcome = 'Let’s build! Say “make it blue.”';
-export const followUp = 'I’m listening. What would you like to change?';
-
-const clips = new Map([
-  [welcome, 'hello'],
-  [followUp, 'follow'],
+const clips = new Map<string, string>([
   [pulseLines[0.5], 'slow'],
   [pulseLines[1], 'pulse'],
   [pulseLines[2], 'fast'],
@@ -13,6 +9,7 @@ const clips = new Map([
   [buildCaption({ color: 'blue', ohms: 1000, step: lastStep }), 'blue'],
   [buildCaption({ color: 'blue', ohms: 330, step: lastStep }), 'bright'],
 ]);
+for (const [id, line] of Object.entries(lessons)) clips.set(line, 'lab-' + id);
 for (const color of ['green', 'red'] as const) {
   for (const ohms of [330, 1000] as const) {
     clips.set(buildCaption({ color, ohms, step: null }), color + '-' + ohms);

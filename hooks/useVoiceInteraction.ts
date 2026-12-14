@@ -5,7 +5,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import { prepareFrames } from './microphone-frames';
 import { openHttpsInput, type VoiceInput } from './https-input';
 import { DemoError } from './useDemoWindow';
-import { abortable, playSpeech, safelyCleanup, warmGreeting } from './speech-playback';
+import { abortable, playSpeech, safelyCleanup } from './speech-playback';
 import type { StructuredResponse } from '@/lib/ai/response-schema';
 import { getCanonicalSpeechText } from '@/lib/ai/voice-presentation';
 import { cleanTranscriptLight } from '@/lib/ai/transcript-utils';
@@ -325,8 +325,8 @@ export function useVoiceInteraction({
     [clearTranscriptTimer, onInterrupt, stopSpeechPlayback]
   );
 
-  // Tapping a visible LED command interrupts the current turn exactly once.
-  // Discard any partial mic audio and restrict the command to the local build.
+  // Tapping a simulation command interrupts the current turn exactly once.
+  // Discard any partial mic audio and restrict the command to the local simulation.
   const runSuggestion = useCallback(
     (text: string) => {
       if (document.hidden || !inputRef.current?.ready() || startAttemptRef.current) return;
@@ -510,117 +510,103 @@ export function useVoiceInteraction({
         return false;
       }
       inputRef.current = input;
-      // Wait until permission and the audio processor are ready before
-      // spending any of the visitor's minute.
-      await startupStep(claim(signal), signal, 7000);
       return isCurrent();
     },
-    [claim, failTransport, getAudioContext, updateMeter]
+    [failTransport, getAudioContext, updateMeter]
   );
 
-  const startCapture = useCallback(
-    async (greeting: string) => {
-      if (document.hidden || startAttemptRef.current) return;
-      if (!isSupported) {
-        setVoiceState(
-          typeof navigator.mediaDevices?.getUserMedia === 'function' ? 'error' : 'unavailable'
+  const startCapture = useCallback(async () => {
+    if (document.hidden || startAttemptRef.current) return;
+    if (!isSupported) {
+      setVoiceState(
+        typeof navigator.mediaDevices?.getUserMedia === 'function' ? 'error' : 'unavailable'
+      );
+      setError(
+        !window.isSecureContext
+          ? 'Open Clitronic over HTTPS to use the microphone.'
+          : 'This browser can’t start live audio. Try a recording or the example.'
+      );
+      return;
+    }
+
+    const reuse = inputRef.current?.ready();
+    if (!reuse && (inputRef.current || streamRef.current)) releaseMicrophone();
+    stopSpeechPlayback();
+    clearTranscriptTimer();
+    retireTurn(turnTrackerRef.current);
+    prepareRecordingPlayback();
+    const attempt = createVoiceStartAttempt();
+    startAttemptRef.current = attempt;
+
+    try {
+      const connected = reuse || (await openMicrophone(attempt));
+      if (!isActiveVoiceStartAttempt(startAttemptRef.current, attempt)) return;
+      if (!connected) throw new Error('Failed to start microphone.');
+      const track = audioTrackRef.current;
+      if (!track) throw new Error('Audio track unavailable.');
+      setSessionReady(true);
+      setFinalTranscript('');
+      setError(null);
+      setSpeechWarning(null);
+      smoothedInputRef.current = 0;
+      if (!speechControllerRef.current) paintLevel(0);
+      const shouldRemainMuted = isMicMutedRef.current;
+      track.enabled = !shouldRemainMuted;
+      setVoiceState(shouldRemainMuted ? 'idle' : 'listening');
+      // Capture locally as soon as the device is ready. Authorization runs
+      // alongside speech. The input gates every upload on that same promise.
+      if (!reuse) {
+        const permission = startupStep(
+          claim(attempt.controller.signal),
+          attempt.controller.signal,
+          7000
         );
+        inputRef.current?.start(permission);
+        await permission;
+      }
+    } catch (error) {
+      if (shouldIgnoreVoiceStartFailure(startAttemptRef.current, attempt)) return;
+      releaseMicrophone();
+      const name = error instanceof Error ? error.name : '';
+      setVoiceState(
+        error instanceof DemoError || name === 'NotAllowedError' || name === 'NotFoundError'
+          ? 'unavailable'
+          : 'error'
+      );
+      if (error instanceof DemoError) {
+        setError(error.message);
+      } else if (name === 'NotAllowedError') {
         setError(
-          !window.isSecureContext
-            ? 'Open Clitronic over HTTPS to use the microphone.'
-            : 'This browser can’t start live audio. Try a recording or the example.'
+          /iPhone|iPad|iPod/.test(navigator.userAgent)
+            ? 'In Safari, open the page menu in the address bar. Choose Website Settings, set Microphone to Allow, then retry.'
+            : 'Allow microphone access in your browser settings, then try again.'
         );
-        return;
-      }
-
-      const reuse = inputRef.current?.ready();
-      if (!reuse && (inputRef.current || streamRef.current)) releaseMicrophone();
-      stopSpeechPlayback();
-      clearTranscriptTimer();
-      retireTurn(turnTrackerRef.current);
-      prepareRecordingPlayback();
-      const attempt = createVoiceStartAttempt();
-      startAttemptRef.current = attempt;
-
-      try {
-        if (!reuse && greeting)
-          warmGreeting(getAudioContext(), greeting, attempt.controller.signal);
-        const connected = reuse || (await openMicrophone(attempt));
-        if (!isActiveVoiceStartAttempt(startAttemptRef.current, attempt)) return;
-        if (!connected) throw new Error('Failed to start microphone.');
-        const track = audioTrackRef.current;
-        if (!track) throw new Error('Audio track unavailable.');
-        setSessionReady(true);
-        setFinalTranscript('');
-        setError(null);
-        setSpeechWarning(null);
-        smoothedInputRef.current = 0;
-        if (!speechControllerRef.current) paintLevel(0);
-        inputRef.current?.start();
-        const shouldRemainMuted = isMicMutedRef.current;
-        track.enabled = !shouldRemainMuted;
-        setVoiceState(shouldRemainMuted ? 'idle' : 'listening');
-        if (!shouldRemainMuted && greeting) {
-          const id = 'welcome-' + ++localTurnRef.current;
-          if (
-            startVoiceTurn(turnTrackerRef.current, id) &&
-            completeVoiceTurn(turnTrackerRef.current, id)
-          )
-            void playSpeechForTurn(id, {
-              intent: 'welcome',
-              mode: 'text',
-              ui: null,
-              text: greeting,
-              behavior: null,
-              voice: { spokenSummary: greeting },
-            });
-        }
-      } catch (error) {
-        if (shouldIgnoreVoiceStartFailure(startAttemptRef.current, attempt)) return;
-        releaseMicrophone();
-        const name = error instanceof Error ? error.name : '';
-        setVoiceState(
-          error instanceof DemoError || name === 'NotAllowedError' || name === 'NotFoundError'
-            ? 'unavailable'
-            : 'error'
+      } else if (name === 'NotReadableError' || name === 'AbortError') {
+        setError('The mic is busy. End any call or close other audio apps, then retry.');
+      } else if (name === 'NotFoundError') {
+        setError('No microphone found. Connect a microphone and try again.');
+      } else {
+        setError(
+          name === 'TimeoutError'
+            ? 'Voice setup timed out. Check microphone access and try again.'
+            : 'Could not start live audio. Try a recording or the example.'
         );
-        if (error instanceof DemoError) {
-          setError(error.message);
-        } else if (name === 'NotAllowedError') {
-          setError(
-            /iPhone|iPad|iPod/.test(navigator.userAgent)
-              ? 'In Safari, open the page menu in the address bar. Choose Website Settings, set Microphone to Allow, then retry.'
-              : 'Allow microphone access in your browser settings, then try again.'
-          );
-        } else if (name === 'NotReadableError' || name === 'AbortError') {
-          setError('The mic is busy. End any call or close other audio apps, then retry.');
-        } else if (name === 'NotFoundError') {
-          setError('No microphone found. Connect a microphone and try again.');
-        } else {
-          setError(
-            name === 'TimeoutError'
-              ? 'Voice setup timed out. Check microphone access and try again.'
-              : 'Could not start live audio. Try a recording or the example.'
-          );
-        }
-      } finally {
-        if (startAttemptRef.current === attempt) {
-          startAttemptRef.current = null;
-        }
       }
-    },
-    [
-      openMicrophone,
-      paintLevel,
-      playSpeechForTurn,
-      stopSpeechPlayback,
-      clearTranscriptTimer,
-      prepareRecordingPlayback,
-      getAudioContext,
-      isSupported,
-      releaseMicrophone,
-    ]
-  );
+    } finally {
+      if (startAttemptRef.current === attempt) {
+        startAttemptRef.current = null;
+      }
+    }
+  }, [
+    openMicrophone,
+    paintLevel,
+    claim,
+    stopSpeechPlayback,
+    clearTranscriptTimer,
+    prepareRecordingPlayback,
+    isSupported,
+    releaseMicrophone,
+  ]);
 
   const stopCapture = useCallback(() => {
     releaseMicrophone();

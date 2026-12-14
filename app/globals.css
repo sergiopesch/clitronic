@@ -3,6 +3,7 @@
 @import './voice.css';
 @import './circuit.css';
 @import './breadboard.css';
+@import './lab.css';
 
 :root {
   /* Surface palette (dark-only) */

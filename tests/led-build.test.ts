@@ -106,13 +106,13 @@ test('spoken controls are confined to the LED demonstration', () => {
 });
 
 test('the suggested voice journey has matching local speech clips', async () => {
-  const { demoAudio, welcome, followUp } = await import('@/lib/ai/demo-audio');
+  const { demoAudio } = await import('@/lib/ai/demo-audio');
   const { statSync } = await import('node:fs');
   const blue = changeBuild({ ...starter, step: lastStep }, 'Please make it blue.');
   assert.ok(blue);
   const bright = changeBuild(blue, 'Make the LED brighter.');
   assert.ok(bright);
-  for (const line of [welcome, followUp, buildCaption(blue), buildCaption(bright)]) {
+  for (const line of [buildCaption(blue), buildCaption(bright)]) {
     const file = demoAudio(line);
     assert.ok(file);
     assert.ok(statSync('public' + file).size > 1024);
