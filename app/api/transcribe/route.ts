@@ -1,5 +1,5 @@
 import { paidWindow } from '@/app/api/demo/window';
-import { toFile } from 'openai';
+import OpenAI, { toFile } from 'openai';
 import { extractClientIp } from '@/app/api/chat/client-ip';
 import { MAX_CONTENT_LENGTH } from '@/app/api/chat/constants';
 import { checkRateLimit } from '@/app/api/chat/rate-limit';
@@ -122,6 +122,17 @@ export async function POST(req: Request) {
     if (req.signal.aborted) return cancelled();
     if (error instanceof OpenAIConfigurationError)
       return json({ error: 'Transcription is unavailable on this server.' }, 503);
+    // Public diagnostics are limited to fixed categories. Never return the SDK
+    // message, which may contain credentials or details of the audio request.
+    if (error instanceof OpenAI.APIError) {
+      if (error.status === 401)
+        return json({ error: 'Voice service credentials were rejected.' }, 503);
+      if (error.status === 403) return json({ error: 'The voice service denied access.' }, 403);
+      if (error.status === 404)
+        return json({ error: 'The transcription model is unavailable.' }, 424);
+      if (error.status === 400)
+        return json({ error: 'The voice service rejected the recording.' }, 422);
+    }
     const failure = getOpenAIServiceFailure(error);
     if (failure) return json({ error: failure.message }, failure.status);
     return json({ error: 'Could not transcribe this recording. Try again.' }, 502);

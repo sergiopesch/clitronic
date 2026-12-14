@@ -131,3 +131,21 @@ test('silent, oversized and malformed transcripts never enter chat or echo upstr
     assert.deepEqual(Object.keys(await response.json()), ['error']);
   }
 });
+
+test('provider errors distinguish rejected credentials, model access and bad audio safely', async (t) => {
+  let status = 401;
+  t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ error: { message: 'private upstream details' } }, { status })
+  );
+  for (const [upstream, expected] of [
+    [401, 503],
+    [403, 403],
+    [404, 424],
+    [400, 422],
+  ]) {
+    status = upstream;
+    const response = await POST(request(wav, 'audio/wav'));
+    assert.equal(response.status, expected);
+    assert.doesNotMatch(await response.text(), /private/);
+  }
+});
