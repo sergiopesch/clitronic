@@ -1,5 +1,9 @@
 import { safelyCleanup } from './speech-playback';
 
+// Allow up to twelve 40 ms frames for startup. Slow module
+// downloads and stalled processors share one budget, not two timeouts.
+const STARTUP_BUDGET_MS = 480;
+
 type Reader = { clear: () => void; close: () => void };
 
 // Begin loading during the native permission sheet. No microphone samples or
@@ -86,7 +90,6 @@ export function connectFrames(
     let started = false;
 
     function disconnect() {
-      window.clearTimeout(timer);
       safelyCleanup(() => source.disconnect());
       safelyCleanup(() => reader?.node.disconnect());
       safelyCleanup(() => reader?.close());
@@ -96,6 +99,7 @@ export function connectFrames(
     function close() {
       if (closed) return;
       closed = true;
+      window.clearTimeout(timer);
       signal.removeEventListener('abort', abort);
       disconnect();
       safelyCleanup(() => sink.disconnect());
@@ -133,7 +137,10 @@ export function connectFrames(
           : workletReader(context, receive, () => (started ? fail() : connect(true)));
         reader.node.connect(sink);
         source.connect(reader.node);
-        timer = window.setTimeout(compatibility ? fail : () => connect(true), 1500);
+        if (compatibility) {
+          window.clearTimeout(timer);
+          timer = window.setTimeout(fail, 1500);
+        }
       } catch {
         if (compatibility) fail();
         else connect(true);
@@ -142,7 +149,9 @@ export function connectFrames(
 
     if (signal.aborted) return abort();
     signal.addEventListener('abort', abort, { once: true });
-    timer = window.setTimeout(() => connect(true), 1500);
+    if (typeof context.createScriptProcessor === 'function') {
+      timer = window.setTimeout(() => connect(true), STARTUP_BUDGET_MS);
+    }
     void moduleReady.then((ok) => connect(!ok));
   });
 }

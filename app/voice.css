@@ -75,35 +75,15 @@
   overflow: visible;
   position: absolute;
   left: 0;
-  top: 0;
-  transform: translateY(-50%) scaleX(-1) scaleY(calc(0.96 + var(--level) * 0.65));
+  top: calc(-0.5 * var(--wave-height));
+  transform: scaleX(-1) scaleY(calc(0.96 + var(--level) * 0.65));
   transition: transform 0.14s linear;
 }
 
 .signal-right {
   left: auto;
   right: 0;
-  transform: translateY(-50%) scaleY(calc(-0.94 - var(--level) * 0.6));
-}
-
-.signal g g {
-  transform-origin: 0 0;
-  animation: signal-drift 6s ease-in-out infinite alternate;
-}
-
-.signal g g:nth-child(2) {
-  animation-delay: -6s;
-  animation-duration: 5s;
-}
-.signal g g:nth-child(3) {
-  animation-delay: -2s;
-  animation-duration: 4.5s;
-}
-.signal-right g g {
-  animation-direction: alternate-reverse;
-}
-.signal-right g g:nth-child(3) {
-  stroke-width: 1.15;
+  transform: scaleY(calc(-0.94 - var(--level) * 0.6));
 }
 
 @keyframes signal-drift {
@@ -373,12 +353,11 @@
     transform: none;
   }
   .signal-left {
-    transform: translateY(-50%) scaleX(-1);
+    transform: scaleX(-1);
   }
   .signal-right {
-    transform: translateY(-50%) scaleY(-1);
+    transform: scaleY(-1);
   }
-  .signal g g,
   .orb-glow,
   .voice-focus[data-active] .orb-ripples::after {
     animation: none;
@@ -648,13 +627,15 @@
   .voice-demo.lesson .voice-scene {
     animation: caption-in 0.16s ease-out;
   }
-  .signal g g:first-child {
-    animation:
-      signal-drift 6s ease-in-out infinite alternate,
-      travelling-wave 3s linear infinite;
+  /* Keep the SVG paths static so WebKit can reuse the painted wave.
+     The outer layer drifts while the microphone drives its transform. */
+  .signal {
+    will-change: transform;
+    animation: signal-drift 4s ease-in-out infinite alternate;
   }
-  .voice-focus[data-active] .signal g g:first-child {
-    animation-duration: 3s, 0.96s;
+  .signal-right {
+    animation-direction: alternate-reverse;
+    animation-duration: 5s;
   }
   .voice-focus[data-active] .orb-glow {
     animation: turn-orb 18s linear infinite;
@@ -679,11 +660,6 @@
   @keyframes turn-orb {
     to {
       rotate: 1turn;
-    }
-  }
-  @keyframes travelling-wave {
-    to {
-      stroke-dashoffset: -23.8;
     }
   }
 }

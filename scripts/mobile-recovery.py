@@ -28,21 +28,54 @@ def check(browser, device, mode, url):
         return page.get_by_role('button', name=name, exact=True)
 
     page.route('**/api/**', respond)
-    if mode == 'blocked':
-        page.route('**/voice-frames.js', lambda route: route.abort())
-    if mode == 'stalled':
-        page.route('**/voice-frames.js', lambda route: route.fulfill(
-            content_type='text/javascript',
-            body="""registerProcessor('voice-frames', class extends AudioWorkletProcessor {
-              process() { return true; }
-            });"""))
     page.goto(url, wait_until='networkidle')
     page.evaluate("""mode => {
+      // AudioWorklet requests can bypass Playwright page routing. Exercise
+      // the actual processor transitions and check which one delivered audio.
+      const backup = AudioContext.prototype.createScriptProcessor;
+      AudioContext.prototype.createScriptProcessor = function(...args) {
+        stamp('fallback');
+        return backup.apply(this, args);
+      };
+      if (mode === 'blocked' || mode === 'stalled') {
+        window.AudioContext = class extends AudioContext {
+          constructor(...args) {
+            super(...args);
+            Object.defineProperty(this, 'audioWorklet', {value: {
+              async addModule() {
+                stamp('module');
+                if (mode === 'blocked') throw new Error('Module unavailable');
+              }
+            }});
+          }
+        };
+        window.AudioWorkletNode = class extends GainNode {
+          constructor(context) {
+            super(context);
+            stamp('processor');
+            this.port = new MessageChannel().port1;
+          }
+        };
+      }
       // WebKit can omit Blob request bodies from Playwright's network events.
       // Inspect the WAV header at the fetch boundary in both engines.
+      // Time actual input to the first usable frame in the page, without
+      // Playwright locator waits or the runner's screenshot/IPC overhead.
+      window.timings = {};
+      const stamp = key => {timings[key] = performance.now()};
+      document.addEventListener('pointerdown', () => stamp('tap'), {once:true, capture:true});
+      document.addEventListener('click', () => stamp('click'), {once:true, capture:true});
+      const observer = new MutationObserver(() => {
+        if(document.querySelector('.voice-focus[data-mode=listening]')){
+          stamp('ready');
+          observer.disconnect();
+        }
+      });
+      observer.observe(document.body, {childList:true, attributes:true, subtree:true});
       const gate = new Promise(resolve => {window.accept = resolve});
       const send = window.fetch;
       window.fetch = function(url, options) {
+        if (url === '/api/demo') stamp('frame');
         if (url === '/api/transcribe') window.upload = options.body;
         const response = send.call(window, url, options);
         if (url === '/api/demo' && (mode === 'cancel' || mode === 'pending')) {
@@ -56,6 +89,7 @@ def check(browser, device, mode, url):
         window.mic = new AudioContext();
         window.dest = mic.createMediaStreamDestination();
         await mic.resume();
+        stamp('mic');
         window.track = dest.stream.getAudioTracks()[0];
         return dest.stream;
       };
@@ -81,6 +115,17 @@ def check(browser, device, mode, url):
     else:
         expect(page.get_by_text('Listening…', exact=True)).to_be_visible(timeout=9000)
         assert not page.locator('.breadboard, .experiment').count()
+        times = page.evaluate('timings')
+        if mode in ('legacy', 'blocked', 'stalled'):
+            assert 'fallback' in times
+        if mode == 'blocked':
+            assert 'module' in times and 'processor' not in times
+        if mode == 'stalled':
+            assert times['fallback'] - times['processor'] >= 400
+        if 'tap' in times:
+            stages = ('click', 'mic', 'frame', 'ready')
+            elapsed = ', '.join(f"{key} +{round(times[key]-times['tap'])} ms" for key in stages)
+            print(f'::notice title=From touch::{mode} {elapsed}', flush=True)
         page.evaluate("""async () => {
           Object.defineProperty(track, 'muted', {value: true, configurable: true});
           track.dispatchEvent(new Event('mute'));

@@ -127,3 +127,7 @@ Compare tap-to-listening separately from question onset to caption and answer pl
 The ESP32 fixture includes 5.7 seconds of audio. Playwright timing includes browser automation.
 A completed turn is sent as 16 kHz mono PCM in a WAV container on standard mobile devices.
 The compatibility path uses ScriptProcessorNode only when needed and available.
+If a backup processor is available, it takes over after 480 ms without a first frame.
+The recovery suite reports elapsed times from pointer input to click, microphone grant,
+first frame and the listening UI inside the browser. The mock grant excludes time spent
+reading a native permission sheet. It also verifies the processor used during simulated failures.
