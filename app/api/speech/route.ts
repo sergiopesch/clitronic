@@ -1,3 +1,4 @@
+import { paidWindow } from '@/app/api/demo/window';
 import { NextResponse } from 'next/server';
 import { extractClientIp } from '@/app/api/chat/client-ip';
 import { checkRateLimit } from '@/app/api/chat/rate-limit';
@@ -150,7 +151,10 @@ export async function POST(req: Request): Promise<Response> {
   if (parsedRequest.error) return parsedRequest.error;
 
   try {
-    const speech = await createOpenAIClient().audio.speech.create(
+    const client = createOpenAIClient();
+    const signal = paidWindow(req);
+    if (signal instanceof Response) return signal;
+    const speech = await client.audio.speech.create(
       {
         input: parsedRequest.text,
         instructions: OPENAI_SPEECH_INSTRUCTIONS,
@@ -163,7 +167,7 @@ export async function POST(req: Request): Promise<Response> {
         headers: {
           'OpenAI-Safety-Identifier': createOpenAISafetyIdentifier(ip),
         },
-        signal: req.signal,
+        signal,
       }
     );
 

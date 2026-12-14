@@ -1,7 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Mic, X } from 'lucide-react';
+import { Mic, Play, X } from 'lucide-react';
+import { useDemoWindow } from '@/hooks/useDemoWindow';
+import { welcome, followUp } from '@/lib/ai/demo-audio';
+import { cues } from '@/lib/ui/example';
+import { DEMO_SECONDS } from '@/lib/ai/demo';
 import { Logo } from '@/components/ui/logo';
 import { UIRenderer } from '@/components/ui/ui-renderer';
 import { ExamplePlayer, HighlightValues } from '@/components/voice/led-example';
@@ -22,6 +26,7 @@ export function ConversationShell() {
     'home' | 'live' | 'recorder' | 'recorded' | 'hands-free' | 'resume'
   >('home');
   const continuous = session === 'hands-free';
+  const [greeting, setGreeting] = useState('');
   const [captions, setCaptions] = useState(false);
   const example = useVoiceExample();
   const {
@@ -62,7 +67,9 @@ export function ConversationShell() {
     [build, displayedResponse, reset, submit]
   );
 
-  const voice = useVoiceInteraction({ onFinalTranscript, onInterrupt: cancelActiveRequest });
+  const { claim, seconds } = useDemoWindow();
+  const expired = seconds === 0;
+  const voice = useVoiceInteraction({ claim, onFinalTranscript, onInterrupt: cancelActiveRequest });
   const { cancelCapture, startCapture, voiceState, sessionReady } = voice;
   const limited = displayedResponse?.intent === 'rate_limit';
   const resumeRecording = session === 'resume';
@@ -77,12 +84,16 @@ export function ConversationShell() {
     !!displayedResponse ||
     !!error ||
     !!voice.error ||
-    (captions && !!voice.partialTranscript) ||
     voiceState === 'processing';
-  const userText = voice.partialTranscript || voice.finalTranscript;
+  const userText = voice.finalTranscript;
   const agentText = useMemo(
-    () => (captions && displayedResponse ? (getCanonicalSpeechText(displayedResponse) ?? '') : ''),
-    [captions, displayedResponse]
+    () =>
+      captions && displayedResponse
+        ? (getCanonicalSpeechText(displayedResponse) ?? '')
+        : captions && voiceState === 'speaking'
+          ? greeting
+          : '',
+    [captions, displayedResponse, voiceState, greeting]
   );
   const showCaptions = captions && (userText || agentText);
 
@@ -105,18 +116,26 @@ export function ConversationShell() {
   }
 
   function start() {
-    if (showExample) startFromExample(example.cue);
+    const first = session === 'home' && !showExample;
+    if (first || showExample) startFromExample(first ? cues.length - 1 : example.cue);
     example.close();
+    setGreeting(first ? welcome : followUp);
     setSession('live');
-    if (!guardDailyLimit()) return;
+    if (expired || !guardDailyLimit()) return;
     cancelActiveRequest();
     clearDisplayedResponse();
-    void startCapture();
+    void startCapture(first ? welcome : followUp);
   }
 
   useEffect(() => {
-    if (limited || session === 'home') cancelCapture();
-  }, [limited, session, cancelCapture]);
+    if (limited || expired || session === 'home') cancelCapture();
+    if (expired) cancelActiveRequest();
+  }, [expired, limited, session, cancelCapture, cancelActiveRequest]);
+
+  function playExample() {
+    end();
+    example.toggle();
+  }
 
   const { close } = example;
   useEffect(() => {
@@ -140,15 +159,22 @@ export function ConversationShell() {
     };
   }, [end, close]);
 
-  const circuit = visibleBuild ? (
-    <section className="spoken-build" aria-label="LED example">
-      <p aria-live="polite">
-        <HighlightValues text={buildCaption(visibleBuild)} />
-      </p>
-      <BuildDiagram build={visibleBuild} />
-      <small>Try “{buildHint(visibleBuild)}”</small>
-    </section>
-  ) : null;
+  const circuit =
+    visibleBuild && !showRecorder ? (
+      <section className="spoken-build" aria-label="LED example">
+        <p aria-live="polite">
+          {!displayedResponse && greeting === welcome ? (
+            <>
+              Turn this LED <strong>blue</strong> with your voice.
+            </>
+          ) : (
+            <HighlightValues text={buildCaption(visibleBuild)} />
+          )}
+        </p>
+        <BuildDiagram build={visibleBuild} />
+        <small>Try “{buildHint(visibleBuild)}”</small>
+      </section>
+    ) : null;
   return (
     <main
       className={
@@ -166,6 +192,13 @@ export function ConversationShell() {
             <VoiceOrb label="Tap to talk" onClick={start}>
               <Mic />
             </VoiceOrb>
+            <small className="demo-invite">
+              {expired
+                ? 'Live demo ended · Free example below'
+                : seconds !== null
+                  ? seconds + 's left in your live demo'
+                  : DEMO_SECONDS + 's live demo · AI voice'}
+            </small>
             <div className="voice-actions">
               <button
                 type="button"
@@ -180,6 +213,30 @@ export function ConversationShell() {
               </button>
             </div>
           </>
+        ) : voiceState === 'unavailable' && !expired ? (
+          <section className="voice-answer demo-complete">
+            <VoiceOrb label="Retry live voice" onClick={start}>
+              <Mic />
+            </VoiceOrb>
+            <p role="alert">{voice.error}</p>
+            <button type="button" onClick={playExample} className="voice-action">
+              <Play /> Play example
+            </button>
+            <button type="button" onClick={end} className="voice-action end">
+              <X /> Close
+            </button>
+          </section>
+        ) : expired ? (
+          <section className="voice-answer demo-complete" aria-label="Live demo ended">
+            <h2>Your live minute is up</h2>
+            <p>Come back tomorrow, or keep exploring the LED build.</p>
+            <button type="button" onClick={playExample} className="voice-action">
+              <Play /> Play example
+            </button>
+            <button type="button" onClick={end} className="voice-action end">
+              <X /> Close
+            </button>
+          </section>
         ) : limited && displayedResponse ? (
           <div className="voice-answer">
             <UIRenderer response={displayedResponse} />
@@ -189,15 +246,29 @@ export function ConversationShell() {
           </div>
         ) : (
           <>
+            {seconds !== null && (
+              <div
+                className="live-clock"
+                data-ending={seconds <= 10}
+                role="timer"
+                aria-label={seconds + ' seconds of live voice left'}
+              >
+                Live · {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
+              </div>
+            )}
             {showRecorder ? (
               <div className="voice-answer">
                 <RecordQuestion
+                  claim={claim}
                   resume={resumeRecording}
                   message={voice.error}
                   onRetry={start}
                   onSend={voice.prepareRecordingPlayback}
                   onText={answerRecording}
                 />
+                <button type="button" onClick={playExample} className="voice-action">
+                  <Play /> Play example
+                </button>
                 <button type="button" onClick={end} className="voice-action end">
                   <X /> Close
                 </button>
@@ -224,6 +295,9 @@ export function ConversationShell() {
                 continuing={continuous && !voice.speechWarning && !error}
                 recorded={session === 'recorded' || continuous}
               />
+            )}
+            {sessionReady && !voice.isMuted && voiceState === 'listening' && (
+              <small className="demo-privacy">Pause to send your question to OpenAI</small>
             )}
             {!build &&
               !displayedResponse &&

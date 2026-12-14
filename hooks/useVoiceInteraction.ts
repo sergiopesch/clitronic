@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
-import { openRealtimeInput, SessionError, type VoiceInput } from './realtime-input';
-import { openHttpsInput } from './https-input';
+import { openHttpsInput, type VoiceInput } from './https-input';
+import { DemoError } from './useDemoWindow';
 import { abortable, playSpeech, readNormalizedLevel, safelyCleanup } from './speech-playback';
 import type { StructuredResponse } from '@/lib/ai/response-schema';
 import { getCanonicalSpeechText } from '@/lib/ai/voice-presentation';
@@ -19,22 +19,22 @@ import {
   invalidateVoiceTurn,
   isActiveVoiceStartAttempt,
   isActiveVoiceTurn,
-  resolveCompletedVoiceTranscript,
   shouldIgnoreVoiceStartFailure,
   startVoiceTurn,
-  type RealtimeVoiceEvent,
+  type VoiceEvent,
   type VoiceStartAttempt,
 } from './voice-realtime-state';
 
 export type VoiceState =
   | 'idle'
   | 'requesting_mic'
-  | 'connecting_realtime'
+  | 'starting_voice'
   | 'listening'
   | 'capturing'
   | 'transcribing'
   | 'processing'
   | 'speaking'
+  | 'unavailable'
   | 'error';
 
 type UseVoiceInteractionOptions = {
@@ -43,19 +43,8 @@ type UseVoiceInteractionOptions = {
     cleaned: string;
   }) => StructuredResponse | null | Promise<StructuredResponse | null>;
   onInterrupt?: () => void;
+  claim: (signal: AbortSignal) => Promise<void>;
 };
-
-const USER_TRANSCRIPT_DELTA_EVENTS = new Set([
-  'conversation.item.input_audio_transcription.delta',
-  'conversation.item.input_audio_transcript.delta',
-  'input_audio_transcription.delta',
-]);
-
-const USER_TRANSCRIPT_DONE_EVENTS = new Set([
-  'conversation.item.input_audio_transcription.completed',
-  'conversation.item.input_audio_transcript.completed',
-  'input_audio_transcription.completed',
-]);
 
 const TRANSCRIPT_TIMEOUT_MS = 15_000;
 
@@ -78,7 +67,7 @@ function retireTurn(tracker: ReturnType<typeof createVoiceTurnTracker>) {
   invalidateVoiceTurn(tracker);
 }
 
-// Keep a deadline around response bodies and WebRTC promises as well as
+// Keep a deadline around response bodies and audio setup as well as
 // request headers. The owning attempt aborts its fetches on teardown.
 async function startupStep<T>(promise: Promise<T>, signal: AbortSignal, ms: number) {
   let timer: number | undefined;
@@ -103,9 +92,9 @@ async function startupStep<T>(promise: Promise<T>, signal: AbortSignal, ms: numb
 export function useVoiceInteraction({
   onFinalTranscript,
   onInterrupt,
-}: UseVoiceInteractionOptions = {}) {
+  claim,
+}: UseVoiceInteractionOptions) {
   const [voiceState, setVoiceState] = useState<VoiceState>('idle');
-  const [partialTranscript, setPartialTranscript] = useState('');
   const [finalTranscript, setFinalTranscript] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [speechWarning, setSpeechWarning] = useState<string | null>(null);
@@ -116,21 +105,20 @@ export function useVoiceInteraction({
   const [sessionReady, setSessionReady] = useState(false);
 
   const inputRef = useRef<VoiceInput | null>(null);
-  const [usingHttps, setUsingHttps] = useState(false);
+
   const streamRef = useRef<MediaStream | null>(null);
   const audioTrackRef = useRef<MediaStreamTrack | null>(null);
   const speechControllerRef = useRef<AbortController | null>(null);
   const transcriptTimerRef = useRef<number | null>(null);
   const turnTrackerRef = useRef(createVoiceTurnTracker());
   const localTurnRef = useRef(0);
-  const finalBufferRef = useRef('');
   const audioContextRef = useRef<AudioContext | null>(null);
   const micAnalyserRef = useRef<AnalyserNode | null>(null);
   const micDataRef = useRef<Uint8Array<ArrayBuffer> | null>(null);
   const meterTimerRef = useRef<number | null>(null);
   const smoothedInputRef = useRef(0);
   const startAttemptRef = useRef<VoiceStartAttempt | null>(null);
-  const handleRealtimeEventRef = useRef<(event: RealtimeVoiceEvent) => void>(() => {});
+  const handleVoiceEventRef = useRef<(event: VoiceEvent) => void>(() => {});
   const hasMounted = useSyncExternalStore(
     subscribeToClientSnapshot,
     getClientSnapshot,
@@ -141,8 +129,8 @@ export function useVoiceInteraction({
     hasMounted &&
     typeof window !== 'undefined' &&
     typeof navigator !== 'undefined' &&
-    (typeof RTCPeerConnection !== 'undefined' || typeof AudioWorkletNode !== 'undefined') &&
-    Boolean(navigator.mediaDevices?.getUserMedia);
+    typeof AudioWorkletNode !== 'undefined' &&
+    typeof navigator.mediaDevices?.getUserMedia === 'function';
 
   const getAudioContext = useCallback(() => {
     if (!audioContextRef.current || audioContextRef.current.state === 'closed') {
@@ -245,8 +233,6 @@ export function useVoiceInteraction({
       if (!isActiveVoiceTurn(turnTrackerRef.current, itemId)) return;
       const raw = transcript.trim();
       const cleaned = cleanTranscriptLight(raw);
-      finalBufferRef.current = '';
-      setPartialTranscript('');
       setFinalTranscript(cleaned);
       if (!cleaned || !onFinalTranscript) {
         finishTurn(itemId);
@@ -295,8 +281,6 @@ export function useVoiceInteraction({
         if (canAcceptVoiceTurnEvent(tracker, tracker.activeItemId ?? undefined)) {
           clearTranscriptTimer();
           retireTurn(tracker);
-          finalBufferRef.current = '';
-          setPartialTranscript('');
           setFinalTranscript('');
           setVoiceState('idle');
         } else if (muteAction === 'go-idle') {
@@ -329,8 +313,6 @@ export function useVoiceInteraction({
       retireTurn(tracker);
       if (!startVoiceTurn(tracker, itemId)) return false;
       stopSpeechPlayback();
-      finalBufferRef.current = '';
-      setPartialTranscript('');
       setFinalTranscript('');
       setError(null);
       setSpeechWarning(null);
@@ -351,40 +333,30 @@ export function useVoiceInteraction({
     [beginTurn, finalizeTurn]
   );
 
-  const handleRealtimeEvent = useCallback(
-    (event: RealtimeVoiceEvent) => {
+  const handleVoiceEvent = useCallback(
+    (event: VoiceEvent) => {
       if (!event?.type) return;
-      if (event.type === 'error') {
-        // A Realtime event error belongs to the transcription transport. Local
-        // TTS playback has separate ownership and must not be stopped or visually
-        // marked idle by an unrelated, recoverable transport event. Fatal
-        // transport failures are handled by the peer/data-channel callbacks.
-        return;
-      }
-
-      if (event.type === 'input_audio_buffer.speech_started') {
+      if (event.type === 'started') {
         if (
           !canStartVoiceInputTurn(isMicMutedRef.current, Boolean(audioTrackRef.current?.enabled))
         ) {
           return;
         }
-        if (!beginTurn(event.item_id)) return;
+        if (!beginTurn(event.id)) return;
         if (audioTrackRef.current?.enabled) {
           setVoiceState('capturing');
         }
         return;
       }
 
-      if (event.type === 'input_audio_buffer.speech_stopped') {
-        if (!canAcceptVoiceTurnEvent(turnTrackerRef.current, event.item_id)) return;
-        const itemId = event.item_id;
+      if (event.type === 'stopped') {
+        if (!canAcceptVoiceTurnEvent(turnTrackerRef.current, event.id)) return;
+        const itemId = event.id;
         if (itemId && audioTrackRef.current?.enabled && transcriptTimerRef.current === null) {
           setVoiceState('transcribing');
           transcriptTimerRef.current = window.setTimeout(() => {
             transcriptTimerRef.current = null;
             if (!completeVoiceTurn(turnTrackerRef.current, itemId)) return;
-            finalBufferRef.current = '';
-            setPartialTranscript('');
             setError('Transcription timed out. Please try again.');
             finishTurn(itemId);
           }, TRANSCRIPT_TIMEOUT_MS);
@@ -392,33 +364,17 @@ export function useVoiceInteraction({
         return;
       }
 
-      if (USER_TRANSCRIPT_DELTA_EVENTS.has(event.type)) {
-        if (!canAcceptVoiceTurnEvent(turnTrackerRef.current, event.item_id)) return;
-        const delta = event.delta || event.text || '';
-        if (delta) {
-          finalBufferRef.current += delta;
-          setPartialTranscript(finalBufferRef.current);
-        }
-        return;
-      }
-
-      const failed = event.type === 'conversation.item.input_audio_transcription.failed';
-      if (!failed && !USER_TRANSCRIPT_DONE_EVENTS.has(event.type)) return;
-      if (!event.item_id || !completeVoiceTurn(turnTrackerRef.current, event.item_id)) return;
+      if (!event.id || !completeVoiceTurn(turnTrackerRef.current, event.id)) return;
       clearTranscriptTimer();
-      if (failed) setError('I could not transcribe that turn. Please try again.');
-      const transcript = failed
-        ? null
-        : resolveCompletedVoiceTranscript(event.transcript, finalBufferRef.current);
-      // Failed or empty ambient turns return to listening without calling chat.
-      void finalizeTurn(event.item_id, transcript ?? '');
+      if (event.type === 'failed') setError('I could not transcribe that turn. Please try again.');
+      void finalizeTurn(event.id, event.type === 'completed' ? event.transcript : '');
     },
     [beginTurn, clearTranscriptTimer, finalizeTurn, finishTurn]
   );
 
   useEffect(() => {
-    handleRealtimeEventRef.current = handleRealtimeEvent;
-  }, [handleRealtimeEvent]);
+    handleVoiceEventRef.current = handleVoiceEvent;
+  }, [handleVoiceEvent]);
 
   const startMeterLoop = useCallback(() => {
     if (meterTimerRef.current !== null) return;
@@ -463,7 +419,7 @@ export function useVoiceInteraction({
     [getAudioContext, startMeterLoop]
   );
 
-  const teardownRealtimeSession = useCallback(() => {
+  const releaseMicrophone = useCallback(() => {
     startAttemptRef.current?.controller.abort();
     startAttemptRef.current = null;
     clearTranscriptTimer();
@@ -473,7 +429,6 @@ export function useVoiceInteraction({
 
     inputRef.current?.close();
     inputRef.current = null;
-    setUsingHttps(false);
 
     streamRef.current?.getTracks().forEach((track) => {
       track.onended = null;
@@ -494,13 +449,10 @@ export function useVoiceInteraction({
       audioContextRef.current = null;
     }
 
-    finalBufferRef.current = '';
-
     smoothedInputRef.current = 0;
     const clearedState = createVoiceTeardownSnapshot();
     setInputLevel(clearedState.inputLevel);
     setOutputLevel(clearedState.outputLevel);
-    setPartialTranscript(clearedState.partialTranscript);
     setFinalTranscript(clearedState.finalTranscript);
     setSessionReady(clearedState.sessionReady);
 
@@ -510,14 +462,14 @@ export function useVoiceInteraction({
   const failTransport = useCallback(
     (message: string) => {
       onInterrupt?.();
-      teardownRealtimeSession();
+      releaseMicrophone();
       setVoiceState('error');
       setError(message);
     },
-    [onInterrupt, teardownRealtimeSession]
+    [onInterrupt, releaseMicrophone]
   );
 
-  const ensureRealtimeConnection = useCallback(
+  const openMicrophone = useCallback(
     async (attempt: VoiceStartAttempt) => {
       const isCurrent = () => isActiveVoiceStartAttempt(startAttemptRef.current, attempt);
       const { signal } = attempt.controller;
@@ -539,7 +491,7 @@ export function useVoiceInteraction({
           streamRef.current = stream;
           return stream;
         });
-      const stream = await startupStep(microphone, signal, 45_000);
+      const stream = await startupStep(microphone, signal, 18_000);
       if (!stream || !isCurrent()) return false;
       const track = stream.getAudioTracks()[0] ?? null;
       if (!track || track.readyState === 'ended') throw new Error('No audio track available.');
@@ -550,148 +502,135 @@ export function useVoiceInteraction({
         failTransport('Microphone disconnected. Please reconnect it and try again.');
       };
       attachMicAnalyser(stream);
-      setVoiceState('connecting_realtime');
-      const onEvent = (event: RealtimeVoiceEvent) => handleRealtimeEventRef.current(event);
+      setVoiceState('starting_voice');
+      const onEvent = (event: VoiceEvent) => handleVoiceEventRef.current(event);
 
-      const connectHttps = async (owner: VoiceStartAttempt) => {
-        const input = await startupStep(
-          openHttpsInput(
-            stream,
-            getAudioContext(),
-            owner.controller.signal,
-            onEvent,
-            failTransport,
-            () => !!speechControllerRef.current
-          ),
-          owner.controller.signal,
-          5000
-        );
-        if (!isActiveVoiceStartAttempt(startAttemptRef.current, owner)) {
-          input.close();
-          return false;
-        }
-        inputRef.current = input;
-        setUsingHttps(true);
-        return true;
-      };
-
-      // A lost peer after startup must not cancel a reply already being
-      // generated or spoken. Discard only the unfinished microphone turn.
-      const recover = async () => {
-        if (streamRef.current !== stream || document.hidden) return;
-        inputRef.current = null;
-        const owner = createVoiceStartAttempt();
-        startAttemptRef.current = owner;
-        const tracker = turnTrackerRef.current;
-        const interrupted = canAcceptVoiceTurnEvent(tracker, tracker.activeItemId ?? undefined);
-        if (interrupted) {
-          clearTranscriptTimer();
-          retireTurn(tracker);
-          finalBufferRef.current = '';
-          setPartialTranscript('');
-          setError('Connection changed. Please repeat your last question.');
-        }
-        if (!tracker.activeItemId) setVoiceState('connecting_realtime');
-        try {
-          if (!(await connectHttps(owner))) return;
-          track.enabled = !isMicMutedRef.current;
-          if (!tracker.activeItemId) setVoiceState(track.enabled ? 'listening' : 'idle');
-        } catch {
-          if (isActiveVoiceStartAttempt(startAttemptRef.current, owner))
-            failTransport('Voice connection lost. Please try again.');
-        } finally {
-          if (startAttemptRef.current === owner) startAttemptRef.current = null;
-        }
-      };
-
-      if (typeof RTCPeerConnection !== 'undefined') {
-        try {
-          const input = await openRealtimeInput(stream, signal, onEvent, () => void recover());
-          if (!isCurrent()) {
-            input.close();
-            return false;
-          }
-          inputRef.current = input;
-          return true;
-        } catch (error) {
-          if (!isCurrent() || error instanceof SessionError) throw error;
-        }
+      const input = await startupStep(
+        openHttpsInput(
+          stream,
+          getAudioContext(),
+          signal,
+          onEvent,
+          failTransport,
+          () => !!speechControllerRef.current
+        ),
+        signal,
+        5000
+      );
+      if (!isCurrent()) {
+        input.close();
+        return false;
       }
-      return connectHttps(attempt);
+      inputRef.current = input;
+      // Wait until permission and the audio processor are ready before
+      // spending any of the visitor's minute.
+      await startupStep(claim(signal), signal, 7000);
+      return isCurrent();
     },
-    [attachMicAnalyser, clearTranscriptTimer, failTransport, getAudioContext]
+    [attachMicAnalyser, claim, failTransport, getAudioContext]
   );
 
-  const startCapture = useCallback(async () => {
-    if (document.hidden || startAttemptRef.current) return;
-    if (!isSupported) {
-      setVoiceState('error');
-      setError('Voice input is not supported in this browser.');
-      return;
-    }
-
-    const reuse = inputRef.current?.ready();
-    if (!reuse && (inputRef.current || streamRef.current)) teardownRealtimeSession();
-    stopSpeechPlayback();
-    clearTranscriptTimer();
-    retireTurn(turnTrackerRef.current);
-    prepareRecordingPlayback();
-    const attempt = createVoiceStartAttempt();
-    startAttemptRef.current = attempt;
-
-    try {
-      const connected = reuse || (await ensureRealtimeConnection(attempt));
-      if (!isActiveVoiceStartAttempt(startAttemptRef.current, attempt)) return;
-      if (!connected) throw new Error('Failed to connect realtime session.');
-      const track = audioTrackRef.current;
-      if (!track) throw new Error('Audio track unavailable.');
-      setSessionReady(true);
-      finalBufferRef.current = '';
-      setFinalTranscript('');
-      setPartialTranscript('');
-      setError(null);
-      setSpeechWarning(null);
-      smoothedInputRef.current = 0;
-      setInputLevel(0);
-      setOutputLevel(0);
-      clearInputBuffer();
-      const shouldRemainMuted = isMicMutedRef.current;
-      track.enabled = !shouldRemainMuted;
-      setVoiceState(shouldRemainMuted ? 'idle' : 'listening');
-    } catch (error) {
-      if (shouldIgnoreVoiceStartFailure(startAttemptRef.current, attempt)) return;
-      teardownRealtimeSession();
-      setVoiceState('error');
-      const name = error instanceof Error ? error.name : '';
-      if (error instanceof SessionError) {
-        setError(error.message);
-      } else if (name === 'NotAllowedError') {
-        setError('Allow microphone access in your browser settings, then try again.');
-      } else if (name === 'NotFoundError') {
-        setError('No microphone found. Connect a microphone and try again.');
-      } else {
-        setError('Live voice couldn’t connect.');
+  const startCapture = useCallback(
+    async (greeting: string) => {
+      if (document.hidden || startAttemptRef.current) return;
+      if (!isSupported) {
+        setVoiceState(
+          typeof navigator.mediaDevices?.getUserMedia === 'function' ? 'error' : 'unavailable'
+        );
+        setError(
+          !window.isSecureContext
+            ? 'Open Clitronic over HTTPS to use the microphone.'
+            : 'This browser can’t start live audio. Try a recording or the example.'
+        );
+        return;
       }
-    } finally {
-      if (startAttemptRef.current === attempt) {
-        startAttemptRef.current = null;
+
+      const reuse = inputRef.current?.ready();
+      if (!reuse && (inputRef.current || streamRef.current)) releaseMicrophone();
+      stopSpeechPlayback();
+      clearTranscriptTimer();
+      retireTurn(turnTrackerRef.current);
+      prepareRecordingPlayback();
+      const attempt = createVoiceStartAttempt();
+      startAttemptRef.current = attempt;
+
+      try {
+        const connected = reuse || (await openMicrophone(attempt));
+        if (!isActiveVoiceStartAttempt(startAttemptRef.current, attempt)) return;
+        if (!connected) throw new Error('Failed to start microphone.');
+        const track = audioTrackRef.current;
+        if (!track) throw new Error('Audio track unavailable.');
+        setSessionReady(true);
+        setFinalTranscript('');
+        setError(null);
+        setSpeechWarning(null);
+        smoothedInputRef.current = 0;
+        setInputLevel(0);
+        setOutputLevel(0);
+        clearInputBuffer();
+        const shouldRemainMuted = isMicMutedRef.current;
+        track.enabled = !shouldRemainMuted;
+        setVoiceState(shouldRemainMuted ? 'idle' : 'listening');
+        if (!shouldRemainMuted && greeting) {
+          const id = 'welcome-' + ++localTurnRef.current;
+          if (
+            startVoiceTurn(turnTrackerRef.current, id) &&
+            completeVoiceTurn(turnTrackerRef.current, id)
+          )
+            void playSpeechForTurn(id, {
+              intent: 'welcome',
+              mode: 'text',
+              ui: null,
+              text: greeting,
+              behavior: null,
+              voice: { spokenSummary: greeting },
+            });
+        }
+      } catch (error) {
+        if (shouldIgnoreVoiceStartFailure(startAttemptRef.current, attempt)) return;
+        releaseMicrophone();
+        const name = error instanceof Error ? error.name : '';
+        setVoiceState(
+          error instanceof DemoError || name === 'NotAllowedError' || name === 'NotFoundError'
+            ? 'unavailable'
+            : 'error'
+        );
+        if (error instanceof DemoError) {
+          setError(error.message);
+        } else if (name === 'NotAllowedError') {
+          setError('Allow microphone access in your browser settings, then try again.');
+        } else if (name === 'NotFoundError') {
+          setError('No microphone found. Connect a microphone and try again.');
+        } else {
+          setError(
+            name === 'TimeoutError'
+              ? 'Voice setup timed out. Check microphone access and try again.'
+              : 'Could not start live audio. Try a recording or the example.'
+          );
+        }
+      } finally {
+        if (startAttemptRef.current === attempt) {
+          startAttemptRef.current = null;
+        }
       }
-    }
-  }, [
-    ensureRealtimeConnection,
-    stopSpeechPlayback,
-    clearTranscriptTimer,
-    prepareRecordingPlayback,
-    isSupported,
-    clearInputBuffer,
-    teardownRealtimeSession,
-  ]);
+    },
+    [
+      openMicrophone,
+      playSpeechForTurn,
+      stopSpeechPlayback,
+      clearTranscriptTimer,
+      prepareRecordingPlayback,
+      isSupported,
+      clearInputBuffer,
+      releaseMicrophone,
+    ]
+  );
 
   const stopCapture = useCallback(() => {
-    teardownRealtimeSession();
+    releaseMicrophone();
     setError(null);
     setVoiceState('idle');
-  }, [teardownRealtimeSession]);
+  }, [releaseMicrophone]);
 
   useEffect(() => {
     const stopForPrivacy = () => stopCapture();
@@ -704,17 +643,15 @@ export function useVoiceInteraction({
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('pagehide', stopForPrivacy);
-      teardownRealtimeSession();
+      releaseMicrophone();
     };
-  }, [stopCapture, teardownRealtimeSession]);
+  }, [stopCapture, releaseMicrophone]);
 
   return {
-    usingHttps,
     sessionReady,
     voiceState,
     isMuted: isMicMuted,
     setIsMuted,
-    partialTranscript,
     finalTranscript,
     error,
     speechWarning,

@@ -6,6 +6,14 @@ such as a resistor calculation, a pinout or a wiring diagram.
 
 ## Try the demo
 
+Choose **Tap to talk** and allow the microphone. Clitronic speaks first and shows a
+powered LED circuit. Say “Make it blue,” then “Make it brighter.” Watch the resistor
+bands and current change. You can also ask your own question at any time.
+
+Each browser gets **one 60-second live window every 24 hours**. It starts after microphone
+access and audio setup succeed. The countdown continues if you leave, mute or reload.
+At zero, capture, playback and pending work stop. **Play example** stays free and unlimited.
+
 Choose **Play example** for a 63-second conversation between two AI voices. The example
 runs without a microphone or an API key. Watch what happens to a red LED on a 5 V supply
 when the series resistor changes from 330 Ω to 1 kΩ. The estimated current falls from
@@ -42,12 +50,9 @@ playing. Say “repeat that,” “stop speaking,” “show captions,” “hid
 **Replay** uses speech synthesis again and keeps the current visual. **End**, Escape or
 hiding the page releases the microphone and clears the conversation.
 
-### If WebRTC cannot connect
+### How to speak
 
-Keep using **Tap to talk**. When the direct audio connection is blocked or drops,
-Clitronic can keep the same mic open and detect pauses in your browser. The message
-**Sends speech to OpenAI after a pause** identifies this mode. Wait for **Listening**
-and speak normally. Each pause of about 0.8 seconds sends one question through
+Wait for **Listening** and speak normally. Clitronic detects pauses in your browser. Each pause of about 0.8 seconds sends one question through
 `/api/transcribe`. Captions arrive after the pause. You can still interrupt an answer,
 mute the mic or say “end the session.” Background noise can trigger a question.
 
@@ -90,15 +95,15 @@ doesn't already exist. Set `OPENAI_API_KEY` there or in the server environment, 
 restart the server. Keep credentials server-side. Never commit `.env.local` or use a
 `NEXT_PUBLIC_` prefix for a secret.
 
-Use HTTPS or localhost for microphone access. Live voice uses WebRTC or Web Audio with AudioWorklet. Recording requires a supported `MediaRecorder` format, microphone permission
+Use HTTPS or localhost and allow first-party cookies. Live voice uses Web Audio with
+AudioWorklet. Recording requires a supported `MediaRecorder` format, microphone permission
 and the same server key. The server accepts WebM, MP4 and WAV audio up to 4 MiB.
 
 ## How a live answer works
 
-1. The browser obtains a short-lived client secret from `/api/realtime/session` and streams
-   microphone audio to OpenAI Realtime over WebRTC. Realtime transcribes the question and
-   detects the end of a turn. If WebRTC cannot connect, the browser uses the same microphone
-   to send individual speech turns over HTTPS to the server for OpenAI transcription.
+1. The browser starts a signed demo window at `/api/demo` and sends individual speech
+   turns over HTTPS to `/api/transcribe`. The greeting and the two suggested blue LED
+   replies use bundled AI speech. Only transcription uses credits for those commands.
 2. The app uses the completed transcript and recent conversation context to answer the
    question. [LED calculations](./lib/ai/led.ts) handle simple, unambiguous indicator circuits.
    [The chat route](./app/api/chat/route.ts) handles other questions, including photo requests
@@ -121,20 +126,20 @@ and voice settings are in [`lib/ai/openai-config.ts`](./lib/ai/openai-config.ts)
 
 ## Configuration
 
-The app keeps conversation context in memory and uses browser storage for demo usage
+The app keeps conversation context in memory and uses browser storage for chat usage
 counts. Server rate limits and image caches are local to each running process.
-Live HTTPS turns and recorded questions share a limit of six transcription attempts per
+New windows are limited to three per minute and six per day per IP per running process.
+Live turns and recorded questions share a limit of six transcription attempts per
 minute and 30 per day per IP.
 
-| Variable                                                         | Purpose                                                                       |
-| ---------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `OPENAI_API_KEY`                                                 | Required for live transcription, recorded questions, model answers and speech |
-| `OPENAI_SAFETY_ID_SECRET`                                        | Optional server key for stable safety identifiers                             |
-| `BRAVE_API_KEY`                                                  | Optional Brave image search                                                   |
-| `DAILY_RATE_LIMIT`                                               | Daily chat requests per IP, default 20                                        |
-| `REALTIME_SESSION_MINUTE_LIMIT` / `REALTIME_SESSION_DAILY_LIMIT` | Client secret requests per IP, defaults 12 and 120                            |
-| `IMAGE_SEARCH_MINUTE_LIMIT` / `IMAGE_SEARCH_DAILY_LIMIT`         | Image searches per IP, defaults 30 and 300                                    |
-| `IMAGE_PROXY_MINUTE_LIMIT` / `IMAGE_PROXY_DAILY_LIMIT`           | Image fetches per IP, defaults 120 and 1,000                                  |
+| Variable                                                 | Purpose                                                                       |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `OPENAI_API_KEY`                                         | Required for live transcription, recorded questions, model answers and speech |
+| `OPENAI_SAFETY_ID_SECRET`                                | Optional server key for stable safety identifiers                             |
+| `BRAVE_API_KEY`                                          | Optional Brave image search                                                   |
+| `DAILY_RATE_LIMIT`                                       | Daily chat requests per IP, default 20                                        |
+| `IMAGE_SEARCH_MINUTE_LIMIT` / `IMAGE_SEARCH_DAILY_LIMIT` | Image searches per IP, defaults 30 and 300                                    |
+| `IMAGE_PROXY_MINUTE_LIMIT` / `IMAGE_PROXY_DAILY_LIMIT`   | Image fetches per IP, defaults 120 and 1,000                                  |
 
 See [deployment and key rotation](./docs/deployment.md) and [security](./SECURITY.md) before
 hosting the demo publicly.

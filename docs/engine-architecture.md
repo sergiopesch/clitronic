@@ -5,12 +5,10 @@ that answer. The prerecorded example runs separately.
 
 ```mermaid
 flowchart LR
-  Mic["Live microphone"] --> RT["WebRTC transcription"]
-  Mic -->|WebRTC unavailable| Pauses["Local pause detection"]
+  Mic["Live microphone"] --> Pauses["Local pause detection"]
   Pauses --> Transcribe["/api/transcribe"]
   Clip["One recording"] --> Transcribe
-  RT --> Turn["Completed transcript"]
-  Transcribe --> Turn
+  Transcribe --> Turn["Completed transcript"]
   Turn --> Command{"Local command?"}
   Command -->|yes| Controls["Replay, stop, captions or end"]
   Command -->|no| Chat["/api/chat"]
@@ -28,21 +26,17 @@ flowchart LR
 - **Play example** uses bundled AI voices and timed visuals. Playback needs no microphone, API
   request or conversation turn. Starting live voice from the example stops playback and adds a
   brief description of the current scene to the session for spoken follow-ups.
-- **Tap to talk** opens the microphone with permission. `/api/realtime/session` checks the
-  origin and rate limit before issuing a short-lived, non-cacheable client secret.
-  The browser posts its WebRTC offer to OpenAI at `/v1/realtime/calls?intent=transcription`.
-  Omitting the intent can cause a model-required error even with a transcription secret.
-  The session uses far-field noise reduction and semantic voice activity detection.
-  `hooks/useVoiceInteraction.ts` matches events by `item_id`, displays optional partial captions
-  and accepts a completed transcript only once.
-- **Live HTTPS** takes over when WebRTC is missing, fails negotiation, exceeds a 6.5-second
-  setup budget or disconnects. The app closes the peer and keeps the original microphone
-  and audio context. `public/voice-frames.js` captures mono PCM. A short rolling buffer
-  preserves the start of the utterance. After 800 ms of quiet, `hooks/https-input.ts`
-  sends one WAV to `/api/transcribe`, sharing its request limits with recorded questions.
-  No unfinished WebRTC turn is resent. The same turn tracker accepts the completed transcript.
-  Mute clears buffered frames and aborts pending transcription. End or page hide also stops
-  the track. Server configuration, origin and session limit errors remain visible.
+- **Tap to talk** opens the microphone with permission. After audio setup, `/api/demo`
+  issues a signed HTTP-only cookie. A retry gets the remaining time. The browser plays a
+  local greeting with a red LED build ready for “make it blue.” The example handoff
+  keeps its own circuit. The greeting and two suggested LED replies use local MP3s.
+- **Live input** uses `public/voice-frames.js` to capture mono PCM. A short rolling buffer
+  preserves speech onset. After 800 ms of quiet, `hooks/https-input.ts` sends one WAV
+  to `/api/transcribe`. Mute discards unfinished audio and cancels pending transcription.
+  The turn tracker accepts a completed transcript once. End and page hide release the mic.
+- **Expiry** stops the microphone, recordings, playback and pending requests at 60 seconds.
+  Before model generation, paid speech or transcription the server verifies the signed start
+  time and sets a matching request deadline. The example works independently of the timer.
 - **Recording fallback** uses `MediaRecorder` when live voice fails. By default the browser holds
   one clip for Send recording or Discard. Opting into Hands-free allows one automatic upload
   after sustained, varying input followed by a pause. A manual stop or the 30-second limit

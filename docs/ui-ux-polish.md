@@ -26,7 +26,9 @@ Closing the example or hiding the page stops playback.
 
 ## Asking a question
 
-- Wait for microphone permission and the live connection before showing **Listening**.
+- After microphone permission and audio setup, play the short greeting and show the
+  live countdown. The mic stays open for interruptions. At zero stop all live activity
+  and offer the free example.
   A pause ends the question. The first answer should be readable with **Captions** off.
 - The orb shows what it does at each stage. During an answer the user can interrupt by
   speaking again or tapping the orb. Muting affects microphone input only.

@@ -1,14 +1,15 @@
 import { createUtteranceDetector } from '@/lib/ai/voice-frames';
-import type { VoiceEvents, VoiceInput } from './realtime-input';
+import type { VoiceEvent } from './voice-realtime-state';
 import { safelyCleanup } from './speech-playback';
 
-// Use the original live mic and the existing turn tracker. Only a completed
-// utterance leaves the device. A transport switch never replays old audio.
+export type VoiceInput = { clear: () => void; close: () => void; ready: () => boolean };
+
+// Only a completed utterance leaves the device.
 export async function openHttpsInput(
   stream: MediaStream,
   context: AudioContext,
   signal: AbortSignal,
-  onEvent: VoiceEvents,
+  onEvent: (event: VoiceEvent) => void,
   onFailure: (message: string) => void,
   playing: () => boolean
 ): Promise<VoiceInput> {
@@ -52,7 +53,7 @@ export async function openHttpsInput(
     if (!closed) onFailure('Microphone interrupted. Please reconnect and try again.');
   }
 
-  async function transcribe(audio: Blob, item_id: string) {
+  async function transcribe(audio: Blob, id: string) {
     const job = new AbortController();
     pending = job;
     const current = () => pending === job && active();
@@ -85,13 +86,12 @@ export async function openHttpsInput(
       )
         throw new Error('No transcript.');
       onEvent({
-        type: 'conversation.item.input_audio_transcription.completed',
-        item_id,
+        type: 'completed',
+        id,
         transcript: data.text,
       });
     } catch {
-      if (current())
-        onEvent({ type: 'conversation.item.input_audio_transcription.failed', item_id });
+      if (current()) onEvent({ type: 'failed', id });
     } finally {
       window.clearTimeout(timeout);
       if (pending === job) pending = undefined;
@@ -108,11 +108,11 @@ export async function openHttpsInput(
       pending?.abort();
       pending = undefined;
       item = crypto.randomUUID();
-      onEvent({ type: 'input_audio_buffer.speech_started', item_id: item });
+      onEvent({ type: 'started', id: item });
     } else if (result === 'too-long') {
       onFailure('Please pause between questions. Try a shorter question.');
     } else {
-      onEvent({ type: 'input_audio_buffer.speech_stopped', item_id: item });
+      onEvent({ type: 'stopped', id: item });
       void transcribe(result, item);
     }
   };

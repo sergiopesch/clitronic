@@ -1,3 +1,4 @@
+import { demoAudio } from '@/lib/ai/demo-audio';
 import {
   OPENAI_SPEECH_PLAYBACK_START_BUFFER_SECONDS,
   OPENAI_SPEECH_PCM_SAMPLE_RATE,
@@ -125,6 +126,24 @@ export async function playSpeech(
       if (!isRunning()) throw new Error('Audio playback is blocked.');
     }
     arm(STREAM_TIMEOUT_MS);
+    const clip = demoAudio(text);
+    if (clip) {
+      const response = await fetch(clip, { signal });
+      if (!response.ok) throw new Error('Voice clip unavailable.');
+      const buffer = await abortable(ctx.decodeAudioData(await response.arrayBuffer()), signal);
+      signal.throwIfAborted();
+      const source = ctx.createBufferSource();
+      sources.add(source);
+      source.buffer = buffer;
+      source.connect(createSpeechOutput(ctx, signal, onLevel));
+      const ended = new Promise<void>((resolve) => {
+        source.onended = () => resolve();
+      });
+      source.start();
+      onStart();
+      await abortable(ended, signal);
+      return;
+    }
     const response = await fetch('/api/speech', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

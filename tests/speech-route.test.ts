@@ -1,3 +1,4 @@
+import { demoCookie } from '@/app/api/demo/window';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { POST } from '@/app/api/speech/route';
@@ -14,6 +15,7 @@ function makeRequest(
 ): Request {
   requestId += 1;
   const requestHeaders = new Headers({
+    ...(process.env.OPENAI_API_KEY ? { cookie: demoCookie(Date.now()) } : {}),
     'Content-Type': 'application/json',
     'x-real-ip': `198.51.100.${requestId}`,
   });

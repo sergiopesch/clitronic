@@ -725,3 +725,37 @@
     }
   }
 }
+
+.demo-invite,
+.demo-privacy,
+.live-clock {
+  color: #9bb8c6;
+  font-size: clamp(0.8rem, 1.65svh, 1rem);
+  text-align: center;
+}
+.demo-invite {
+  margin-top: 0.6rem;
+}
+.demo-privacy {
+  margin-top: 0.25rem;
+}
+.live-clock {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.05em;
+  color: #6cebf6;
+  margin: 0.6rem auto;
+}
+.live-clock[data-ending='true'] {
+  color: #ffcc79;
+}
+.demo-complete {
+  text-align: center;
+  margin-top: 2rem;
+}
+.demo-complete h2 {
+  font-size: clamp(1.5rem, 5vw, 2.5rem);
+  font-weight: 550;
+}
+.demo-complete p {
+  color: #b4cedb;
+}

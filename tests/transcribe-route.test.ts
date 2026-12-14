@@ -1,3 +1,4 @@
+import { demoCookie } from '@/app/api/demo/window';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { POST } from '@/app/api/transcribe/route';
@@ -14,7 +15,12 @@ function request(
   return new Request('http://localhost/api/transcribe', {
     method: 'POST',
     body,
-    headers: { 'Content-Type': type, 'x-real-ip': `192.0.2.${++sequence}`, ...headers },
+    headers: {
+      cookie: demoCookie(Date.now()),
+      'Content-Type': type,
+      'x-real-ip': `192.0.2.${++sequence}`,
+      ...headers,
+    },
     duplex: 'half',
     signal,
   } as RequestInit);

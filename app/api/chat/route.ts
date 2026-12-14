@@ -1,3 +1,4 @@
+import { paidWindow } from '@/app/api/demo/window';
 import { maybeBuildLedResistorFallback } from '@/lib/ai/led';
 import {
   OPENAI_CHAT_MAX_TOKENS,
@@ -1257,7 +1258,10 @@ export async function POST(req: Request) {
   }
 
   try {
-    const completion = await createOpenAIClient().chat.completions.create(
+    const client = createOpenAIClient();
+    const signal = paidWindow(req);
+    if (signal instanceof Response) return signal;
+    const completion = await client.chat.completions.create(
       {
         model: OPENAI_CHAT_MODEL,
         response_format: CHAT_RESPONSE_FORMAT,
@@ -1277,7 +1281,7 @@ export async function POST(req: Request) {
         max_completion_tokens: OPENAI_CHAT_MAX_TOKENS,
         safety_identifier: createOpenAISafetyIdentifier(ip),
       },
-      { signal: req.signal }
+      { signal }
     );
 
     const choice = completion.choices[0];

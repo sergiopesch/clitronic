@@ -1,3 +1,4 @@
+import { demoCookie } from '@/app/api/demo/window';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { POST } from '@/app/api/chat/route';
@@ -44,6 +45,7 @@ test('voice transcript metadata never gains system-role authority', async () => 
       new Request('http://localhost/api/chat', {
         method: 'POST',
         headers: {
+          cookie: demoCookie(Date.now()),
           'Content-Type': 'application/json',
           'x-forwarded-for': '198.51.100.118',
         },
@@ -309,6 +311,7 @@ test('chat route revalidates the public payload after visible-content sanitizati
       new Request('http://localhost/api/chat', {
         method: 'POST',
         headers: {
+          cookie: demoCookie(Date.now()),
           'Content-Type': 'application/json',
           'x-forwarded-for': '198.51.100.124',
         },
@@ -370,6 +373,7 @@ test('client-supplied assistant history never reaches the model as assistant aut
       new Request('http://localhost/api/chat', {
         method: 'POST',
         headers: {
+          cookie: demoCookie(Date.now()),
           'Content-Type': 'application/json',
           'x-forwarded-for': '198.51.100.127',
         },
@@ -469,6 +473,7 @@ test('aborting the browser request cancels the in-flight model request', async (
       new Request('http://localhost/api/chat', {
         method: 'POST',
         headers: {
+          cookie: demoCookie(Date.now()),
           'Content-Type': 'application/json',
           'x-forwarded-for': '198.51.100.130',
         },

@@ -29,8 +29,8 @@ Older commits, forks, and local modifications should be treated as unsupported u
 - If a key may have leaked, revoke it first, replace it everywhere, redeploy, and investigate recent
   usage. Configure project budgets and alerts as an additional limit.
 
-The browser receives only a short-lived Realtime client secret. Responses containing that secret
-are marked `Cache-Control: no-store`. See [deployment and key rotation](./docs/deployment.md) for the
+The browser receives a signed HTTP-only demo cookie. The server enforces the one-minute
+window before calling OpenAI. The cookie expires after 24 hours and users can clear it. See [deployment and key rotation](./docs/deployment.md) for the
 operational checklist.
 
 ## Public Deployment

@@ -36,11 +36,6 @@ export const RATE_LIMIT_PRESETS = {
     minuteLimit: MINUTE_LIMIT,
     dailyLimit: DAILY_LIMIT,
   },
-  realtimeSession: {
-    scope: 'realtime-session',
-    minuteLimit: envNumber('REALTIME_SESSION_MINUTE_LIMIT', 12),
-    dailyLimit: envNumber('REALTIME_SESSION_DAILY_LIMIT', 120),
-  },
   imageSearch: {
     scope: 'image-search',
     minuteLimit: envNumber('IMAGE_SEARCH_MINUTE_LIMIT', 30),

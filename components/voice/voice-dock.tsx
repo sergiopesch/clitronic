@@ -8,13 +8,14 @@ import { VoiceOrb } from './voice-orb';
 const labels: Record<VoiceState, string> = {
   idle: 'Tap to talk',
   requesting_mic: 'Allow microphone access',
-  connecting_realtime: 'Connecting…',
+  starting_voice: 'Starting voice…',
   listening: 'Listening…',
-  capturing: 'Listening…',
+  capturing: 'I hear you…',
   transcribing: 'Transcribing…',
   processing: 'Thinking…',
   speaking: 'Speaking…',
   error: 'Try again',
+  unavailable: 'Retry live voice',
 };
 
 type Props = {
@@ -42,7 +43,7 @@ export function VoiceDock({
 }: Props) {
   const { voiceState: state, sessionReady, isMuted, inputLevel, outputLevel, setIsMuted } = voice;
   const interrupt = getVoicePrimaryStopAction(state) === 'interrupt-output';
-  const connecting = state === 'requesting_mic' || state === 'connecting_realtime';
+  const connecting = state === 'requesting_mic' || state === 'starting_voice';
   const toggleMute = () => setIsMuted((prev) => !prev);
   const muteLabel = isMuted ? 'Unmute microphone' : 'Mute microphone';
   const canMute = sessionReady && canToggleVoiceMute(state, isMuted, false);
@@ -83,9 +84,6 @@ export function VoiceDock({
           <Mic />
         )}
       </VoiceOrb>
-      {voice.usingHttps && !isMuted && !canInterrupt && (
-        <span className="text-sm text-cyan-200">Sends speech to OpenAI after a pause</span>
-      )}
       {continuing && (
         <span className="text-sm text-cyan-200">
           Hands-free · listening resumes after the answer

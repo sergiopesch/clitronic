@@ -2,40 +2,27 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   canAcceptVoiceTurnEvent,
-  canReuseRealtimeConnection,
   canStartVoiceInputTurn,
   canToggleVoiceMute,
   completeVoiceTurn,
   createVoiceStartAttempt,
   createVoiceTeardownSnapshot,
   createVoiceTurnTracker,
-  decodeRealtimeSessionSecret,
-  decodeRealtimeVoiceEvent,
   getVoiceMuteAction,
   getVoicePrimaryStopAction,
   isActiveVoiceStartAttempt,
   isActiveVoiceTurn,
   invalidateVoiceTurn,
-  resolveCompletedVoiceTranscript,
   shouldIgnoreVoiceStartFailure,
   startVoiceTurn,
-  trySendRealtimeEvent,
 } from '@/hooks/voice-realtime-state';
-
-test('reuses only a fully connected peer with an open data channel', () => {
-  assert.equal(canReuseRealtimeConnection('connected', 'open', 'live'), true);
-  assert.equal(canReuseRealtimeConnection('failed', 'open', 'live'), false);
-  assert.equal(canReuseRealtimeConnection('connected', 'closed', 'live'), false);
-  assert.equal(canReuseRealtimeConnection('connected', 'open', 'ended'), false);
-  assert.equal(canReuseRealtimeConnection(undefined, undefined, undefined), false);
-});
 
 test('a muted idle microphone can always be unmuted unless voice is locked', () => {
   assert.equal(canToggleVoiceMute('idle', true, false), true);
   assert.equal(canToggleVoiceMute('idle', false, false), false);
   assert.equal(canToggleVoiceMute('requesting_mic', false, false), false);
   assert.equal(canToggleVoiceMute('requesting_mic', true, false), false);
-  assert.equal(canToggleVoiceMute('connecting_realtime', true, false), false);
+  assert.equal(canToggleVoiceMute('starting_voice', true, false), false);
   assert.equal(canToggleVoiceMute('listening', false, false), true);
   assert.equal(canToggleVoiceMute('listening', true, true), false);
 });
@@ -81,48 +68,6 @@ test('voice turns accept only the active realtime item and deduplicate completio
   assert.equal(completeVoiceTurn(tracker, 'item-b'), true);
 });
 
-test('decodes only structurally valid item-correlated realtime events', () => {
-  assert.deepEqual(
-    decodeRealtimeVoiceEvent({
-      type: 'conversation.item.input_audio_transcription.completed',
-      item_id: ' item-a ',
-      transcript: 'Use a 330 ohm resistor.',
-    }),
-    {
-      type: 'conversation.item.input_audio_transcription.completed',
-      item_id: 'item-a',
-      transcript: 'Use a 330 ohm resistor.',
-    }
-  );
-  assert.equal(
-    decodeRealtimeVoiceEvent({
-      type: 'conversation.item.input_audio_transcription.completed',
-      item_id: 'item-a',
-      transcript: 42,
-    }),
-    null
-  );
-  assert.equal(
-    decodeRealtimeVoiceEvent({ type: 'input_audio_buffer.speech_started', item_id: '' }),
-    null
-  );
-  assert.equal(decodeRealtimeVoiceEvent({ type: 7 }), null);
-  assert.deepEqual(decodeRealtimeVoiceEvent({ type: 'rate_limits.updated', junk: true }), {
-    type: 'rate_limits.updated',
-  });
-});
-
-test('accepts only the projected realtime client-secret response', () => {
-  assert.equal(
-    decodeRealtimeSessionSecret({ value: 'ek_test_123', expires_at: 123 }),
-    'ek_test_123'
-  );
-  assert.equal(decodeRealtimeSessionSecret({ client_secret: { value: 'legacy' } }), null);
-  assert.equal(decodeRealtimeSessionSecret({ value: 42 }), null);
-  assert.equal(decodeRealtimeSessionSecret({ value: ' key with spaces ' }), null);
-  assert.equal(decodeRealtimeSessionSecret(null), null);
-});
-
 test('voice turn invalidation rejects late transcript events', () => {
   const tracker = createVoiceTurnTracker();
   assert.equal(startVoiceTurn(tracker, undefined), false);
@@ -141,16 +86,6 @@ test('late speech-start events cannot create a turn while capture is muted or di
   assert.equal(canStartVoiceInputTurn(true, false), false);
 });
 
-test('completed transcripts prefer the authoritative final and ignore empty ambient turns', () => {
-  assert.equal(
-    resolveCompletedVoiceTranscript('  Use 330 ohms.  ', 'partial text'),
-    'Use 330 ohms.'
-  );
-  assert.equal(resolveCompletedVoiceTranscript('', '  buffered fallback  '), 'buffered fallback');
-  assert.equal(resolveCompletedVoiceTranscript('   ', '  '), null);
-  assert.equal(resolveCompletedVoiceTranscript(undefined, ''), null);
-});
-
 test('microphone mute discards open input without cancelling processing or speech output', () => {
   assert.equal(getVoiceMuteAction('listening'), 'go-idle');
   assert.equal(getVoiceMuteAction('capturing'), 'discard-input');
@@ -165,24 +100,11 @@ test('stopping model output preserves the hot voice session', () => {
   assert.equal(getVoicePrimaryStopAction('speaking'), 'interrupt-output');
   assert.equal(getVoicePrimaryStopAction('listening'), 'stop-session');
   assert.equal(getVoicePrimaryStopAction('capturing'), 'stop-session');
-  assert.equal(getVoicePrimaryStopAction('connecting_realtime'), 'stop-session');
-});
-
-test('realtime event sending is non-throwing when the channel closes during send', () => {
-  const throwingChannel = {
-    readyState: 'open' as const,
-    send() {
-      throw new Error('channel closed');
-    },
-  };
-
-  assert.equal(trySendRealtimeEvent(throwingChannel, { type: 'input_audio_buffer.clear' }), false);
-  assert.equal(trySendRealtimeEvent(null, { type: 'input_audio_buffer.clear' }), false);
+  assert.equal(getVoicePrimaryStopAction('starting_voice'), 'stop-session');
 });
 
 test('voice teardown snapshot clears UI state exposed by the hook', () => {
   assert.deepEqual(createVoiceTeardownSnapshot(), {
-    partialTranscript: '',
     finalTranscript: '',
     inputLevel: 0,
     outputLevel: 0,

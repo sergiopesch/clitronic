@@ -1,3 +1,4 @@
+import { demoCookie } from '@/app/api/demo/window';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { POST as chatPost } from '@/app/api/chat/route';
@@ -101,6 +102,7 @@ async function main() {
       const request = new Request('http://localhost/api/chat', {
         method: 'POST',
         headers: {
+          cookie: demoCookie(Date.now()),
           'Content-Type': 'application/json',
           'x-real-ip': `127.200.0.${(index % 240) + 1}`,
         },

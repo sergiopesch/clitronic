@@ -59,3 +59,17 @@ test('mute drops pre-roll and unfinished speech, long input is discarded without
   assert.deepEqual(events, ['start', 'too-long']);
   for (let i = 0; i < 25; i++) assert.equal(send(0), undefined);
 });
+
+test('a quiet voice still starts a turn and a steady fan permits the pause', () => {
+  for (const [floor, a, b] of [
+    [25, 210, 385],
+    [640, 1450, 3200],
+  ]) {
+    const { send } = mic();
+    for (let i = 0; i < 50; i++) assert.equal(send(floor), undefined);
+    for (const value of [a, b, a, b]) assert.equal(send(value), undefined);
+    assert.equal(send(a), 'start');
+    for (let i = 0; i < 19; i++) assert.equal(send(floor), undefined);
+    assert.ok(send(floor) instanceof Blob);
+  }
+});

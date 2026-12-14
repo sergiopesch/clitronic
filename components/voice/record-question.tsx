@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { ArrowUp, LoaderCircle, Mic, Square, X } from 'lucide-react';
 import { VoiceOrb } from './voice-orb';
+import { DemoError } from '@/hooks/useDemoWindow';
 import { MAX_RECORDING_BYTES } from '@/lib/ai/recording';
 import {
   createPauseDetector,
@@ -37,10 +38,11 @@ type Props = {
   onText: (text: string, keepListening: boolean) => void;
   resume: boolean;
   onRetry: () => void;
+  claim: (signal: AbortSignal) => Promise<void>;
   onSend?: () => void;
 };
 
-export function RecordQuestion({ message, onText, onRetry, onSend, resume }: Props) {
+export function RecordQuestion({ message, onText, onRetry, onSend, resume, claim }: Props) {
   const [keepListening, setKeepListening] = useState(resume);
   const [stage, setStage] = useState<'idle' | 'opening' | 'recording' | 'ready' | 'sending'>(
     'idle'
@@ -112,7 +114,6 @@ export function RecordQuestion({ message, onText, onRetry, onSend, resume }: Pro
     try {
       if (handsFree) onSend?.();
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-      window.clearTimeout(openingTimeout);
       const stopTracks = () => stream.getTracks().forEach((track) => track.stop());
       if (job.signal.aborted || document.hidden) {
         stopTracks();
@@ -120,6 +121,12 @@ export function RecordQuestion({ message, onText, onRetry, onSend, resume }: Pro
         return;
       }
       job.signal.addEventListener('abort', stopTracks, { once: true });
+      await claim(job.signal);
+      window.clearTimeout(openingTimeout);
+      if (job.signal.aborted || document.hidden) {
+        stopTracks();
+        return;
+      }
       const recorder = new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 64000 });
       recorderRef.current = recorder;
       const sample = meter?.connect(stream);
@@ -196,9 +203,11 @@ export function RecordQuestion({ message, onText, onRetry, onSend, resume }: Pro
       if (job.signal.aborted) return;
       clear();
       setError(
-        err instanceof DOMException && err.name === 'NotAllowedError'
-          ? 'Allow microphone access in your browser settings, then try again.'
-          : 'Could not start recording. Check your microphone and try again.'
+        err instanceof DemoError
+          ? err.message
+          : err instanceof DOMException && err.name === 'NotAllowedError'
+            ? 'Allow microphone access in your browser settings, then try again.'
+            : 'Could not start recording. Check your microphone and try again.'
       );
     }
   }

@@ -18,6 +18,9 @@ export function createUtteranceDetector(rate: number) {
   let high = 0;
   let low = 1;
   let speaking = false;
+  // Follow background level between turns so softer laptop microphones
+  // can start a question and steady workshop noise still permits a pause.
+  let floor = 0.002;
   function reset() {
     frames = [];
     quiet = voiced = high = 0;
@@ -33,7 +36,9 @@ export function createUtteranceDetector(rate: number) {
     if (!speaking && frames.length > PRE_ROLL) frames.shift();
     // The mic requests hardware echo cancellation. Also require a stronger
     // signal for a new interruption than for continuing an existing question.
-    if (rms >= (playing && !speaking ? 0.035 : 0.012)) {
+    const threshold = Math.max(0.004, Math.min(0.04, floor * 2.5));
+    if (!speaking && !playing && rms < threshold) floor += (rms - floor) * 0.08;
+    if (rms >= (playing && !speaking ? Math.max(0.035, threshold) : threshold)) {
       quiet = 0;
       high = Math.max(rms, high);
       low = Math.min(rms, low);
@@ -41,6 +46,7 @@ export function createUtteranceDetector(rate: number) {
         speaking = true;
         return 'start';
       }
+      if (!speaking && voiced >= 16 && high < low * 1.35) floor = low;
     } else if (++quiet >= 4 && !speaking) {
       voiced = high = 0;
       low = 1;

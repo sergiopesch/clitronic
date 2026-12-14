@@ -19,7 +19,7 @@ For live and recorded questions, configure the following in the server's secret 
 Use separate preview and production credentials and budgets where possible. Open the app
 directly over HTTPS (or localhost for development). Keep browser and server origins aligned.
 The app blocks framing and permits microphone use on its own origin. Live voice requires
-microphone permission. WebRTC connects directly to OpenAI. If it cannot connect, allow the
+microphone permission. Allow first-party cookies and let the
 browser to load `/voice-frames.js` as a same-origin AudioWorklet module and POST WAV audio to
 `/api/transcribe`. The recording fallback requires
 microphone permission and a supported `MediaRecorder` format. Preserve the 4 MiB request
@@ -57,9 +57,9 @@ and startup. GitHub CI checks pushes and pull requests targeting `main` and `mas
 1. In preview, verify example playback and seeking without microphone access. On a
    permission-enabled device start live voice from the example, ask a follow-up, enable captions,
    interrupt and replay a reply, then end the session. Check that the microphone closes.
-2. Block WebRTC and verify one tap reaches **Listening** over HTTPS. Ask two questions and
+2. Verify the greeting plays and the live countdown starts. Ask two questions and
    check for one transcription per pause. Mute, end and verify microphone release. Then
-   disable AudioWorklet too. Check manual recording, discard, send and the single-question
+   disable AudioWorklet. Check manual recording, discard, send and the single-question
    Hands-free option. Enable **Keep listening after replies** and try “show me the LED build,”
    “next step” and “end session.” Verify that recording stops during replies and stays off
    after ending the session. Test rate limits and Wikimedia fallback in preview. Check that secrets
@@ -73,13 +73,20 @@ and startup. GitHub CI checks pushes and pull requests targeting `main` and `mas
 
 ## Abuse controls
 
-The browser requests a non-cacheable, 60-second Realtime client secret from
-`/api/realtime/session`. The server sends a keyed HMAC of the best available client IP as
-the OpenAI safety identifier. The raw IP stays out of that header. On generic hosts, use a
-trusted reverse proxy to strip incoming `X-Forwarded-For` and `X-Real-IP` values before
-setting a canonical address. Otherwise clients can spoof those headers.
+The browser requests a 60-second window from `/api/demo` after microphone access.
+A signed, HTTP-only, same-site cookie remembers the start for 24 hours. The server verifies
+it before each paid request and propagates the remaining time to OpenAI. A visitor can
+clear cookies or switch browsers. IP quotas help limit repeated starts but reset on process
+restart and are separate across instances. Shared networks can hit them together. For a
+global spend ceiling, configure provider limits and add a durable shared quota.
 
-Rate limits are process-local and unauthenticated. A Realtime bearer secret can be reused until
-it expires, so issuance limits cannot enforce a one-session budget. Before relying on this as a
-public service, add access control, shared rate limits and usage budgets, provider spending
-caps and alerts. Consider server-mediated Realtime calls to control session creation.
+Use a trusted reverse proxy to strip incoming IP headers before setting a canonical client
+address. The OpenAI safety identifier uses an HMAC of the best available client IP.
+
+## Browser smoke test
+
+Run `python3 scripts/voice-smoke.py` with Playwright and Chrome or Chromium installed against
+the local production build. The optional `--production` switch targets the public deployment.
+The manual **Production voice check** workflow runs the same check in Chrome. The synthetic
+fixture says “Please make it blue.” A successful run uses one short transcription and no
+chat or speech synthesis calls. Check the one-minute expiry separately with a fresh browser.

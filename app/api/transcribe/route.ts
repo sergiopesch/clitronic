@@ -1,3 +1,4 @@
+import { paidWindow } from '@/app/api/demo/window';
 import { toFile } from 'openai';
 import { extractClientIp } from '@/app/api/chat/client-ip';
 import { MAX_CONTENT_LENGTH } from '@/app/api/chat/constants';
@@ -93,7 +94,10 @@ export async function POST(req: Request) {
   if (req.signal.aborted) return cancelled();
   if (file instanceof Response) return file;
   try {
-    const transcript = await createOpenAIClient().audio.transcriptions.create(
+    const client = createOpenAIClient();
+    const signal = paidWindow(req);
+    if (signal instanceof Response) return signal;
+    const transcript = await client.audio.transcriptions.create(
       {
         file,
         model: OPENAI_REALTIME_TRANSCRIPTION_MODEL,
@@ -102,7 +106,7 @@ export async function POST(req: Request) {
         response_format: 'json',
       },
       {
-        signal: req.signal,
+        signal,
         maxRetries: 0,
         headers: { 'OpenAI-Safety-Identifier': createOpenAISafetyIdentifier(ip) },
       }
