@@ -90,7 +90,10 @@ the local production build. The optional `--production` switch targets the publi
 The manual **Production voice check** workflow runs the same check in Chrome. The synthetic
 fixture says “Please make it blue.” The test verifies the greeting, timer, microphone input,
 blue LED, 1.8 mA display, spoken reply and End control without chat or speech synthesis calls.
-Check the one-minute expiry separately with a fresh browser.
+It then taps the blink and rate controls to verify the 1 Hz and 2 Hz traces and spoken
+replies. After ending the session, it checks the half-hertz and steady states by touch
+without any more API calls. Check the one-minute expiry separately with a fresh browser.
+Confirm the mic closes and the last LED circuit remains available by touch.
 
 Check the workflow annotations for **Provider transcription** or **Guided LED recognition**.
 The second means only the fixed LED demo was verified. Check the production

@@ -8,11 +8,24 @@ such as a resistor calculation, a pinout or a wiring diagram.
 
 Choose **Tap to talk** and allow the microphone. Clitronic speaks first and shows a
 powered LED circuit. Say “Make it blue,” then “Make it brighter.” Watch the resistor
-bands and current change. You can also ask your own question at any time.
+bands and current change. Say “Make it blink,” then “Blink faster.” The scope below the
+board shows the simulated supply switching between 0 and 5 V. Try “Slow it down,”
+“Stop blinking” or “Show the circuit.” You can tap any suggested phrase while listening
+or during a reply. When provider transcription is available you can ask your own questions.
+
+The scope sweeps across two seconds. At 1 Hz the LED is on for half a second, then off
+for half a second. At 2 Hz each pulse is 250 ms. The displayed peak current flows during
+the high part of the cycle. Blinking comes from the simulated switching supply. The same
+LED and resistor wired to steady 5 V would stay lit. Reduced motion keeps the trace static.
+
+**Try by touch** runs the same circuit without a mic. Tap a suggestion to change the
+circuit and hear the matching bundled reply. Use the voice toggle for silent exploration.
+This mode makes no API requests and works without credentials.
 
 Each browser gets **one 60-second live window every 24 hours**. It starts after microphone
 access and audio setup succeed. The countdown continues if you leave, mute or reload.
-At zero, capture, playback and pending work stop. **Play example** stays free and unlimited.
+At zero, live capture, playback and pending work stop. Keep the last LED circuit on screen
+and explore by touch. **Play example** stays free and unlimited.
 
 Choose **Play example** for a 63-second conversation between two AI voices. The example
 runs without a microphone or an API key. Watch what happens to a red LED on a 5 V supply

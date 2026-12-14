@@ -1,19 +1,19 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Mic, Play, X } from 'lucide-react';
+import { Hand, Mic, Play, X } from 'lucide-react';
 import { useDemoWindow } from '@/hooks/useDemoWindow';
 import { welcome, followUp } from '@/lib/ai/demo-audio';
 import { cues } from '@/lib/ui/example';
 import { DEMO_SECONDS } from '@/lib/ai/demo';
 import { Logo } from '@/components/ui/logo';
 import { UIRenderer } from '@/components/ui/ui-renderer';
-import { ExamplePlayer, HighlightValues } from '@/components/voice/led-example';
+import { ExamplePlayer } from '@/components/voice/led-example';
 import { useVoiceExample } from '@/hooks/useVoiceExample';
 import { getCanonicalSpeechText } from '@/lib/ai/voice-presentation';
 import { voiceCommand } from '@/lib/ai/voice-commands';
-import { BuildDiagram } from '@/components/ui/led-board';
-import { buildCaption, buildResponse, buildHint } from '@/lib/ui/led-build';
+import { LedBench, TouchBench } from '@/components/voice/led-bench';
+import { buildResponse } from '@/lib/ui/led-build';
 import { RecordQuestion } from '@/components/voice/record-question';
 import { VoiceDock } from '@/components/voice/voice-dock';
 import { VoiceOrb } from '@/components/voice/voice-orb';
@@ -23,7 +23,7 @@ import { useVoiceInteraction } from '@/hooks/useVoiceInteraction';
 
 export function ConversationShell() {
   const [session, setSession] = useState<
-    'home' | 'live' | 'recorder' | 'recorded' | 'hands-free' | 'resume'
+    'home' | 'touch' | 'live' | 'recorder' | 'recorded' | 'hands-free' | 'resume'
   >('home');
   const continuous = session === 'hands-free';
   const [greeting, setGreeting] = useState('');
@@ -83,6 +83,7 @@ export function ConversationShell() {
   const showRecorder = resumeRecording || session === 'recorder' || voiceState === 'error';
   const showExample = example.phase !== 'off';
   const compact =
+    session === 'touch' ||
     !!visibleBuild ||
     showExample ||
     showRecorder ||
@@ -93,12 +94,12 @@ export function ConversationShell() {
   const userText = voice.finalTranscript;
   const agentText = useMemo(
     () =>
-      captions && displayedResponse
+      captions && displayedResponse && !visibleBuild
         ? (getCanonicalSpeechText(displayedResponse) ?? '')
-        : captions && voiceState === 'speaking'
+        : captions && !displayedResponse && voiceState === 'speaking'
           ? greeting
           : '',
-    [captions, displayedResponse, voiceState, greeting]
+    [captions, displayedResponse, visibleBuild, voiceState, greeting]
   );
   const showCaptions = captions && (userText || agentText);
 
@@ -164,21 +165,29 @@ export function ConversationShell() {
     };
   }, [end, close]);
 
+  const touch = (
+    <button
+      type="button"
+      className="voice-action"
+      onClick={() => {
+        end();
+        setSession('touch');
+      }}
+    >
+      <Hand /> Try by touch
+    </button>
+  );
   const circuit =
     visibleBuild && !showRecorder ? (
-      <section className="spoken-build" aria-label="LED example">
-        <p aria-live="polite">
-          {!displayedResponse && greeting === welcome ? (
-            <>
-              Turn this LED <strong>blue</strong> with your voice.
-            </>
-          ) : (
-            <HighlightValues text={buildCaption(visibleBuild)} />
-          )}
-        </p>
-        <BuildDiagram build={visibleBuild} />
-        <small>Try “{buildHint(visibleBuild)}”</small>
-      </section>
+      <LedBench
+        build={visibleBuild}
+        intro={!displayedResponse && greeting === welcome}
+        caption={
+          displayedResponse ? (getCanonicalSpeechText(displayedResponse) ?? undefined) : undefined
+        }
+        onCommand={sessionReady ? voice.runSuggestion : undefined}
+        touchOnly={voice.isMuted}
+      />
     ) : null;
   return (
     <main
@@ -192,19 +201,34 @@ export function ConversationShell() {
         </h1>
         {showExample ? (
           <ExamplePlayer player={example} onTalk={start} />
+        ) : session === 'touch' ? (
+          <section className="voice-answer demo-complete">
+            <h2>LED playground</h2>
+            <TouchBench initial={null} />
+            <button type="button" onClick={end} className="voice-action end">
+              <X /> Close
+            </button>
+          </section>
         ) : session === 'home' ? (
           <>
-            <VoiceOrb label="Tap to talk" onClick={start}>
-              <Mic />
-            </VoiceOrb>
+            {expired ? (
+              <VoiceOrb label="Explore the LED" onClick={() => setSession('touch')}>
+                <Hand />
+              </VoiceOrb>
+            ) : (
+              <VoiceOrb label="Tap to talk" onClick={start}>
+                <Mic />
+              </VoiceOrb>
+            )}
             <small className="demo-invite">
               {expired
-                ? 'Live demo ended · Free example below'
+                ? 'Live demo ended · Try the circuit by touch'
                 : seconds !== null
                   ? seconds + 's left in your live demo'
-                  : DEMO_SECONDS + 's live demo · AI voice'}
+                  : 'Build a blinking LED · ' + DEMO_SECONDS + 's of AI voice'}
             </small>
-            <div className="voice-actions">
+            <div className="voice-actions home-actions">
+              {!expired && touch}
               <button
                 type="button"
                 className="voice-action example-launch"
@@ -224,6 +248,7 @@ export function ConversationShell() {
               <Mic />
             </VoiceOrb>
             <p role="alert">{voice.error}</p>
+            {touch}
             <button type="button" onClick={playExample} className="voice-action">
               <Play /> Play example
             </button>
@@ -234,7 +259,8 @@ export function ConversationShell() {
         ) : expired ? (
           <section className="voice-answer demo-complete" aria-label="Live demo ended">
             <h2>Your live minute is up</h2>
-            <p>Come back tomorrow, or keep exploring the LED build.</p>
+            <p>Mic off. Keep experimenting by touch.</p>
+            <TouchBench initial={visibleBuild} />
             <button type="button" onClick={playExample} className="voice-action">
               <Play /> Play example
             </button>
@@ -245,6 +271,7 @@ export function ConversationShell() {
         ) : limited && displayedResponse ? (
           <div className="voice-answer">
             <UIRenderer response={displayedResponse} />
+            {touch}
             <button type="button" onClick={end} className="voice-action end">
               <X /> Close
             </button>
@@ -272,6 +299,7 @@ export function ConversationShell() {
                   onSend={voice.prepareRecordingPlayback}
                   onText={answerRecording}
                 />
+                {touch}
                 <button type="button" onClick={playExample} className="voice-action">
                   <Play /> Play example
                 </button>
@@ -302,8 +330,12 @@ export function ConversationShell() {
                 recorded={session === 'recorded' || continuous}
               />
             )}
-            {sessionReady && !voice.isMuted && voiceState === 'listening' && (
-              <small className="demo-privacy">Pause to send your question to OpenAI</small>
+            {sessionReady && !voice.isMuted && (
+              <small className="demo-privacy">
+                {voice.guided
+                  ? 'Guided voice · LED commands only'
+                  : 'Pause to send your question to OpenAI'}
+              </small>
             )}
             {!build &&
               !displayedResponse &&

@@ -235,7 +235,7 @@ export function useVoiceInteraction({
       if (!isActiveVoiceTurn(turnTrackerRef.current, itemId)) return;
       const raw = transcript.trim();
       const cleaned = cleanTranscriptLight(raw);
-      setFinalTranscript(cleaned);
+      if (!itemId.startsWith('suggestion-')) setFinalTranscript(cleaned);
       if (!cleaned || !onFinalTranscript) {
         finishTurn(itemId);
         return;
@@ -324,6 +324,21 @@ export function useVoiceInteraction({
     [clearTranscriptTimer, onInterrupt, stopSpeechPlayback]
   );
 
+  // Tapping a visible LED command interrupts the current turn exactly once.
+  // Discard any partial mic audio and restrict the command to the local build.
+  const runSuggestion = useCallback(
+    (text: string) => {
+      if (document.hidden || !inputRef.current?.ready() || startAttemptRef.current) return;
+      prepareRecordingPlayback();
+      clearInputBuffer();
+      const id = 'suggestion-' + ++localTurnRef.current;
+      if (beginTurn(id) && completeVoiceTurn(turnTrackerRef.current, id)) {
+        void finalizeTurn(id, text, true);
+      }
+    },
+    [beginTurn, clearInputBuffer, finalizeTurn, prepareRecordingPlayback]
+  );
+
   const submitRecording = useCallback(
     (text: string) => {
       if (document.hidden || audioTrackRef.current || startAttemptRef.current) return;
@@ -372,7 +387,7 @@ export function useVoiceInteraction({
       if (event.type === 'failed')
         setError(
           event.guided
-            ? 'LED commands only. Try “make it blue.”'
+            ? 'Try saying or tapping one of the LED commands below.'
             : 'I could not transcribe that turn. Please try again.'
         );
       void finalizeTurn(event.id, event.type === 'completed' ? event.transcript : '', event.guided);
@@ -670,6 +685,7 @@ export function useVoiceInteraction({
     replayAnswer,
     prepareRecordingPlayback,
     submitRecording,
+    runSuggestion,
     startCapture,
     cancelCapture: stopCapture,
     stopSpeaking,

@@ -78,10 +78,33 @@ def check(url):
         assert ("/voice/hello.mp3", 200) in calls
         assert ("/voice/blue.mp3", 200) in calls
         assert not any(path in ("/api/speech", "/api/chat") for path, _ in calls)
+        mark("Blue LED and speech verified")
+        with page.expect_response("**/voice/pulse.mp3") as pulse:
+            button("Make it blink").click()
+        assert pulse.value.ok
+        expect(page.locator('.breadboard[data-hz="1"]')).to_be_visible()
+        expect(button("Stop speaking")).to_be_visible()
+        with page.expect_response("**/voice/fast.mp3") as fast:
+            button("Blink faster").click()
+        assert fast.value.ok
+        expect(page.locator('.breadboard[data-hz="2"] .supply-scope')).to_be_visible()
+        expect(page.locator(".breadboard figcaption")).to_contain_text("1.8 mA peak")
+        mark("Live blink, scope and rate change verified")
         button("End").click()
         expect(button("Play example")).to_be_visible()
+        before = [path for path, _ in calls if path.startswith("/api/")]
+        assert sorted(before) == ["/api/demo", "/api/transcribe"]
+        button("Try by touch").click()
+        button("Make it blink").click()
+        button("Slow it down").click()
+        expect(page.locator('.breadboard[data-hz="0.5"]')).to_be_visible()
+        button("Stop blinking").click()
+        expect(page.locator(".supply-scope")).to_contain_text("Steady")
+        button("Close").click()
+        assert before == [path for path, _ in calls if path.startswith("/api/")]
+        mark("Touch controls verified without API calls")
         browser.close()
-        print("PASS: greeting, transcription, blue LED at 1.8 mA, spoken answer and end")
+        print("PASS: microphone input, blue LED, pulsed supply, spoken replies and touch mode")
 
 
 if __name__ == "__main__":

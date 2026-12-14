@@ -123,6 +123,8 @@ export async function POST(req: Request) {
       },
       {
         signal,
+        // Leave room for guided recognition before the browser's 14s deadline.
+        ...(mode === 'live' && { timeout: 8000 }),
         maxRetries: 0,
         headers: { 'OpenAI-Safety-Identifier': createOpenAISafetyIdentifier(ip) },
       }

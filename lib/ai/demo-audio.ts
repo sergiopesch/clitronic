@@ -1,4 +1,4 @@
-import { buildCaption, lastStep, starter } from '@/lib/ui/led-build';
+import { buildCaption, lastStep, starter, pulseLines, steadyLine } from '@/lib/ui/led-build';
 
 export const welcome = 'Let’s light up this board! Say “make it blue.” Then “make it brighter.”';
 export const followUp = 'I’m listening. What would you like to change?';
@@ -6,6 +6,10 @@ export const followUp = 'I’m listening. What would you like to change?';
 const clips = new Map([
   [welcome, 'hello'],
   [followUp, 'follow'],
+  [pulseLines[0.5], 'slow'],
+  [pulseLines[1], 'pulse'],
+  [pulseLines[2], 'fast'],
+  [steadyLine, 'steady'],
   [buildCaption({ color: 'blue', ohms: 1000, step: lastStep }), 'blue'],
   [buildCaption({ color: 'blue', ohms: 330, step: lastStep }), 'bright'],
 ]);

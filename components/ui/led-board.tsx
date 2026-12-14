@@ -138,25 +138,66 @@ function Jumper({ positive }: { positive: boolean }) {
   );
 }
 
+// One sweep spans two seconds, an integer number of cycles at every rate.
+// The cursor and LED share a CSS clock and restart together on a rate change.
+function SupplyScope({ hz }: { hz: Build['hz'] }) {
+  const cycles = hz ? hz * 2 : 0;
+  const half = cycles ? 160 / cycles : 0;
+  const trace = cycles ? 'M0 8' + `h${half}v26h${half}v-26`.repeat(cycles) : 'M0 8H320';
+  return (
+    <div
+      className="supply-scope"
+      role="img"
+      aria-label={
+        hz
+          ? `Simulated 0 to 5 volt square wave, ${hz} hertz, 50 percent duty cycle, two second sweep`
+          : 'Simulated constant 5 volt supply'
+      }
+    >
+      <span>
+        5 V<br />0 V
+      </span>
+      <svg aria-hidden="true" viewBox="0 0 320 42" preserveAspectRatio="none">
+        <path className="scope-fill" d={trace + 'V34H0Z'} />
+        <path className="scope-trace" d={trace} />
+        <g className="scope-cursor">
+          <path d="M0 0V42" stroke="currentColor" />
+          <circle cx="0" cy="8" r="3.5" fill="white" />
+        </g>
+      </svg>
+      <span>
+        {hz ? hz + ' Hz' : 'DC'}
+        <br />
+        <b>{hz ? '50% duty' : 'Steady'}</b>
+      </span>
+    </div>
+  );
+}
+
 export const BuildDiagram = memo(function BuildDiagram({
   build,
   paused = false,
+  scope = false,
 }: {
   build: Build;
   paused?: boolean;
+  scope?: boolean;
 }) {
-  const { step, ohms, color } = build;
+  const { step, ohms, color, hz } = build;
   if (step === null) return <LedCircuit supply={5} ohms={ohms} color={color} paused={paused} />;
   const powered = step === lastStep;
   const current = ledCurrent({ supply: 5, ohms }, color);
   return (
     <figure
+      key={hz ?? 0}
       className="breadboard"
+      data-hz={hz}
       data-color={color}
       data-powered={powered}
       data-paused={paused}
       style={
         {
+          '--cycle': hz ? 1 / hz + 's' : undefined,
           '--intensity': powered ? Math.min(1.22, Math.sqrt(current / 6) + 0.15) : 0,
         } as CSSProperties
       }
@@ -215,7 +256,7 @@ export const BuildDiagram = memo(function BuildDiagram({
               <Jumper positive={false} />
               <g textAnchor="middle" fontSize="31" fontWeight="600">
                 <text x="68" y="205" fill="#ff9282">
-                  5 V
+                  {hz ? '0–5 V' : '5 V'}
                 </text>
                 <text x="932" y="205" fill="#70c4ff">
                   0 V
@@ -238,11 +279,12 @@ export const BuildDiagram = memo(function BuildDiagram({
         <span>
           Step {step + 1} / {lastStep + 1}
         </span>
-        <strong>{powered ? `${current} mA` : 'Power off'}</strong>
+        <strong>{powered ? `${current} mA${hz ? ' peak' : ''}` : 'Power off'}</strong>
         <span>
           {ohms === 330 ? '330 Ω' : '1 kΩ'} · {color} LED
         </span>
       </figcaption>
+      {scope && powered && <SupplyScope hz={hz} />}
     </figure>
   );
 });

@@ -4,7 +4,11 @@ import type { Decoder } from 'soundswallower';
 // generate electronics advice. Keep audio and decoded results request-local.
 const grammar = `#JSGF V1.0;
 grammar led;
-public <command> = [please] (make (it | the l e d) (blue | green | red | brighter | dimmer)
+<led> = it | the l e d;
+<color> = blue | green | red;
+public <command> = [can you | could you] [please] (make <led> (<color> | brighter | dimmer | blink | steady | faster | slower)
+ | turn <led> <color> | (change | switch | set) [<led>] to <color>
+ | blink (<led> | faster | slower) | (start | stop) blinking | speed it up | slow it down
  | show [me] the (circuit | breadboard | l e d build) | end [the] session
  | next step | go back | step (one | two | three | four | five | six));`;
 
@@ -88,5 +92,5 @@ export async function guidedCommand(wav: Buffer) {
     words.reduce((sum, w) => sum + w.p, 0) / words.length < 0.9
   )
     return null;
-  return text.replace('l e d', 'LED');
+  return text.replace(/^(?:can|could) you /, '').replace('l e d', 'LED');
 }

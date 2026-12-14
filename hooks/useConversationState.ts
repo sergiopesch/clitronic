@@ -88,7 +88,7 @@ export function useConversationState() {
 
       const next = changeBuild(build, question);
       if (next) {
-        const response = buildResponse(next);
+        const response = buildResponse(next, build);
         contextRef.current = appendTurn(contextRef.current, question, response);
         setBuild(next);
         showResponse(response);

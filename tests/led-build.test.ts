@@ -7,7 +7,7 @@ import { buildAt, cues, cueAt, exampleDescription, exampleDuration } from '@/lib
 import {
   buildCaption,
   buildDescription,
-  buildHint,
+  buildSuggestions,
   buildResponse,
   changeBuild,
   starter,
@@ -76,7 +76,7 @@ test('LED edits recompute both the spoken reply and the next question’s contex
     assert.ok(context.includes(build.color + ' LED'));
     assert.ok(context.includes(build.ohms + ' ohm'));
     assert.ok(buildDescription(build).includes('forward drop'));
-    assert.ok(changeBuild(build, buildHint(build)));
+    for (const command of buildSuggestions(build)) assert.ok(changeBuild(build, command));
   }
 });
 
@@ -127,4 +127,67 @@ test('the suggested voice journey has matching local speech clips', async () => 
     }
   }
   assert.equal(demoAudio("What's an ESP32?"), null);
+});
+
+test('the simulated square wave stays in sync with the spoken build and resets on wiring changes', () => {
+  const lit = { ...starter, step: lastStep };
+  const blink = changeBuild(lit, 'Can you make the LED blink?');
+  assert.equal(blink?.hz, 1);
+  assert.ok(blink);
+  const fast = changeBuild(blink, 'Blink faster.');
+  assert.ok(fast);
+  assert.equal(fast.hz, 2);
+  assert.equal(changeBuild(fast, 'blink faster')?.hz, 2);
+  assert.match(buildDescription(fast), /0–5 V square wave at 2 Hz, 50% duty cycle/);
+  const board = renderToStaticMarkup(createElement(BuildDiagram, { build: fast, scope: true }));
+  assert.match(board, /3 mA peak/);
+  assert.match(board, /data-hz="2"/);
+  assert.match(board, /50 percent duty/);
+  const blue = changeBuild(fast, 'Turn it blue');
+  assert.ok(blue);
+  assert.equal(blue.hz, 2);
+  assert.match(buildCaption(blue, fast), /1.8 mA/);
+  assert.equal(changeBuild(blink, 'Slow it down')?.hz, 0.5);
+  for (const command of [
+    'Go back',
+    'Show the circuit',
+    'Stop blinking',
+    'Show the breadboard',
+    'Step two',
+  ]) {
+    const next = changeBuild(fast, command);
+    assert.ok(next);
+    assert.equal(next.hz, undefined);
+  }
+  assert.deepEqual(changeBuild(fast, 'Stop blinking'), lit);
+  for (const question of [
+    'How does it blink?',
+    'Make it blink at 120 volts',
+    'Show my motor',
+    'Blink faster with a relay',
+  ]) {
+    assert.equal(changeBuild(fast, question), null);
+  }
+  assert.equal(changeBuild(null, 'Make it blink'), null);
+});
+
+test('every suggestion changes the circuit and has a bundled spoken reply', async () => {
+  const { demoAudio } = await import('@/lib/ai/demo-audio');
+  const { existsSync } = await import('node:fs');
+  for (const color of ['red', 'blue', 'green'] as const)
+    for (const ohms of [330, 1000] as const)
+      for (const step of [null, 0, 1, 2, 3, 4, 5])
+        for (const hz of step === lastStep ? ([undefined, 0.5, 1, 2] as const) : [undefined]) {
+          const build = { color, ohms, step, hz };
+          for (const command of buildSuggestions(build)) {
+            const next = changeBuild(build, command);
+            assert.ok(next, command);
+            assert.notDeepEqual(next, build);
+            const line = getCanonicalSpeechText(buildResponse(next, build));
+            assert.ok(line);
+            const file = demoAudio(line);
+            assert.ok(file, line);
+            assert.ok(existsSync('public' + file));
+          }
+        }
 });

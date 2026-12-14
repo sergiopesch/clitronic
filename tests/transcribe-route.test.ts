@@ -173,3 +173,25 @@ test('live voice can recover an LED command after credential rejection without r
     1
   );
 });
+
+test('guided pulse commands use the bounded WAV recognizer without a provider request', async (t) => {
+  const { readFileSync } = await import('node:fs');
+  const provider = t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({}, { status: 500 })
+  );
+  for (const [file, phrase] of [
+    ['make-it-blink', 'make it blink'],
+    ['blink-faster', 'blink faster'],
+  ]) {
+    const audio = readFileSync('tests/fixtures/' + file + '.wav');
+    const response = await POST(request(audio, 'audio/wav', { 'X-Clitronic-Mode': 'guided' }));
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { text: phrase });
+  }
+  assert.equal(
+    provider.mock.calls.filter((call) =>
+      String(call.arguments[0]).endsWith('/audio/transcriptions')
+    ).length,
+    0
+  );
+});

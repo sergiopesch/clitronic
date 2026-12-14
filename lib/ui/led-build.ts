@@ -6,6 +6,7 @@ export type Build = {
   color: LedColor;
   ohms: 330 | 1000;
   step: number | null;
+  hz?: 0.5 | 1 | 2;
 };
 
 const instructions = [
@@ -20,36 +21,57 @@ const instructions = [
 export const lastStep = instructions.length - 1;
 export const starter: Build = { color: 'red', ohms: 1000, step: 0 };
 
-export function buildCaption({ step, ohms, color }: Build) {
+export const pulseLines = {
+  0.5: 'One blink every two seconds. One second on, one second off.',
+  1: 'One blink per second. I’m switching 5 V on and off, right here in the simulation.',
+  2: 'Two blinks per second. Each pulse lasts a quarter of a second.',
+};
+export const steadyLine = 'Back to steady 5 V. The LED stays on.';
+
+export function buildCaption({ step, ohms, color, hz }: Build, previous?: Build | null) {
+  if (hz && (hz !== previous?.hz || (color === previous.color && ohms === previous.ohms)))
+    return pulseLines[hz];
+  if (previous?.hz && !hz && step === lastStep) return steadyLine;
   const current = ledCurrent({ supply: 5, ohms }, color);
-  if (step === null || (step === lastStep && (color !== 'red' || ohms !== 1000))) {
+  if (hz || step === null || (step === lastStep && (color !== 'red' || ohms !== 1000))) {
     return `With a ${color} LED and ${ohms === 330 ? '330 Ω' : '1 kΩ'}, expect about ${current} mA.`;
   }
   if (step === 1 && ohms === 330) return 'Place the 330 Ω resistor from E3 to E10.';
   return instructions[step];
 }
 
-export function buildHint({ step, color, ohms }: Build) {
-  if (step === null) return 'show the breadboard';
-  if (step !== lastStep) return 'next step';
-  if (color === 'red') return 'make it blue';
-  return ohms === 1000 ? 'make it brighter' : 'show the circuit';
+export function buildSuggestions({ step, color, ohms, hz }: Build) {
+  const hue = color === 'red' ? 'Make it blue' : color === 'blue' ? 'Make it green' : 'Make it red';
+  if (hz)
+    return [
+      hz === 2 ? 'Blink slower' : 'Blink faster',
+      hz === 1 ? 'Slow it down' : hue,
+      'Stop blinking',
+    ];
+  if (step === null) return ['Show the breadboard', 'Step six', 'Make it blink'];
+  if (step !== lastStep)
+    return ['Next step', 'Go back', step === 4 ? 'Show the circuit' : 'Step six'];
+  const light = ohms === 1000 ? 'Make it brighter' : 'Make it dimmer';
+  return [color === 'red' ? hue : light, 'Make it blink', 'Show the circuit'];
 }
 
-export function buildResponse(build: Build): StructuredResponse {
+export function buildResponse(build: Build, previous?: Build | null): StructuredResponse {
   return {
     intent: 'led_build_step',
     mode: 'text',
     ui: null,
     behavior: null,
     text: buildDescription(build),
-    voice: { spokenSummary: buildCaption(build) },
+    voice: { spokenSummary: buildCaption(build, previous) },
   };
 }
 
 export function buildDescription(build: Build) {
   const { step, color, ohms } = build;
-  const circuit = `5 V DC, one ${color} LED with an assumed ${forwardDrop[color]} V forward drop and a ${ohms} ohm series resistor. Estimated current when powered: ${ledCurrent({ supply: 5, ohms }, color)} mA.`;
+  const drive = build.hz
+    ? `Simulated 0–5 V square wave at ${build.hz} Hz, 50% duty cycle`
+    : '5 V DC';
+  const circuit = `${drive}, one ${color} LED with an assumed ${forwardDrop[color]} V forward drop and a ${ohms} ohm series resistor. Estimated current when powered: ${ledCurrent({ supply: 5, ohms }, color)} mA.`;
   if (step === null) return circuit;
   return (
     circuit +
@@ -70,28 +92,41 @@ export function changeBuild(previous: Build | null, transcript: string): Build |
   )
     return starter;
   if (!previous) return null;
-  const { step } = previous;
+  const { step, hz } = previous;
+  // The virtual supply pulses only on the completed board. Returning to
+  // wiring instructions or a DC calculation switches the pulse source off.
+  const dc = { color: previous.color, ohms: previous.ohms };
+  if (/^(?:make (?:it|the led) blink|blink (?:it|the led)|start blinking)$/.test(phrase))
+    return { ...dc, step: lastStep, hz: 1 };
+  if (hz) {
+    if (/^(?:blink faster|make it faster|speed it up|faster)$/.test(phrase))
+      return { ...previous, hz: hz === 0.5 ? 1 : 2 };
+    if (/^(?:blink slower|make it slower|slow it down|slower)$/.test(phrase))
+      return { ...previous, hz: hz === 2 ? 1 : 0.5 };
+    if (/^(?:stop blinking|steady on|make it steady)$/.test(phrase))
+      return { ...dc, step: lastStep };
+  }
   if (
     /^(?:show (?:me )?(?:the )?breadboard|show (?:me )?how to wire (?:it|this)|wire it up|build it|start over)$/.test(
       phrase
     )
   )
-    return { ...previous, step: 0 };
+    return { ...dc, step: 0 };
   if (/^(?:show (?:me )?(?:the )?(?:circuit|calculation)|back to the circuit)$/.test(phrase))
-    return { ...previous, step: null };
+    return { ...dc, step: null };
   if (/^(next( step)?|continue|go on|what's next)$/.test(phrase))
-    return { ...previous, step: Math.min(lastStep, (step ?? -1) + 1) };
+    return { ...dc, step: Math.min(lastStep, (step ?? -1) + 1) };
   if (step !== null && /^(previous( step)?|go back|back( one step)?)$/.test(phrase))
-    return { ...previous, step: step === 0 ? null : step - 1 };
+    return { ...dc, step: step === 0 ? null : step - 1 };
   const n = /^(?:go to )?step ([1-6]|one|two|three|four|five|six)$/.exec(phrase)?.[1];
-  if (step !== null && n) {
+  if (n) {
     const index = /^[1-6]$/.test(n)
       ? Number(n) - 1
       : ['one', 'two', 'three', 'four', 'five', 'six'].indexOf(n);
-    return { ...previous, step: index };
+    return { ...dc, step: index };
   }
   const color =
-    /^(?:make (?:it|the led) |(?:change|switch)(?: (?:it|the led))? to |use )(?:a )?(red|green|blue)(?: led)?$/.exec(
+    /^(?:(?:make|turn) (?:it|the led) |(?:change|switch|set)(?: (?:it|the led))? to |use )(?:a )?(red|green|blue)(?: led)?$/.exec(
       phrase
     )?.[1] as LedColor | undefined;
   const brighter =
@@ -104,6 +139,7 @@ export function changeBuild(previous: Build | null, transcript: string): Build |
     );
   if (!color && !brighter && !dimmer) return null;
   return {
+    ...(hz && { hz }),
     color: color ?? previous.color,
     ohms: brighter ? 330 : dimmer ? 1000 : previous.ohms,
     step: step === lastStep ? lastStep : null,
